@@ -1,0 +1,23 @@
+{
+  "_comment": "Copy this file to dev_auth.local.json (gitignored) for local temporary development login ONLY. Never commit real passwords. Alternatively set DEV_LOGIN_<ROLE>_PASSWORD environment variables.",
+  "developer": {
+    "email": "dev@local.invalid",
+    "full_name": "Local Developer",
+    "password": ""
+  },
+  "admin": {
+    "email": "admin@dev.local.invalid",
+    "full_name": "Dev Admin",
+    "password": ""
+  },
+  "operator": {
+    "email": "operator@dev.local.invalid",
+    "full_name": "Dev Operator",
+    "password": ""
+  },
+  "requester": {
+    "email": "requester@dev.local.invalid",
+    "full_name": "Dev Requester",
+    "password": ""
+  }
+}

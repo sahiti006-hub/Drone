@@ -43,12 +43,85 @@ dashboard_bp = Blueprint("dashboard", __name__)
 def index():
     """Direct authenticated users to their respective role-specific dashboard."""
     user = AuthService.get_current_user()
-    if user.role == UserRole.ADMIN.value:
+    if user.role == "DEVELOPER":
+        return redirect(url_for("dashboard.developer_dashboard"))
+    elif user.role == UserRole.ADMIN.value:
         return redirect(url_for("dashboard.admin_dashboard"))
     elif user.role == UserRole.OPERATOR.value:
         return redirect(url_for("dashboard.operator_dashboard"))
     else:
         return redirect(url_for("dashboard.requester_dashboard"))
+
+
+# ==============================================================================
+# DEVELOPER DASHBOARD (DEVELOPMENT MODE ONLY)
+# ==============================================================================
+@dashboard_bp.route("/developer/dashboard")
+@login_required
+@role_required("DEVELOPER")
+def developer_dashboard():
+    """Read-only developer diagnostics console (safe metadata only — zero secrets)."""
+    import importlib.metadata
+    import sys
+    from sqlalchemy import inspect as sa_inspect, text
+    from flask import current_app
+    from app.services.dev_auth_service import DevAuthService
+
+    flask_version = importlib.metadata.version("flask")
+
+    user = AuthService.get_current_user()
+    db_dialect = None
+    db_connected = False
+    table_count = 0
+    alembic_rev = "unknown"
+
+    try:
+        engine = db.engine
+        db_dialect = engine.dialect.name
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+            db_connected = True
+            insp = sa_inspect(engine)
+            tables = insp.get_table_names()
+            table_count = len(tables)
+            if "alembic_version" in tables:
+                row = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).fetchone()
+                if row:
+                    alembic_rev = row[0]
+    except Exception:
+        db_connected = False
+
+    route_rules = sorted(
+        (
+            {
+                "rule": r.rule,
+                "endpoint": r.endpoint,
+                "methods": ", ".join(sorted(m for m in r.methods if m not in ("HEAD", "OPTIONS"))),
+            }
+            for r in current_app.url_map.iter_rules()
+            if r.endpoint != "static"
+        ),
+        key=lambda x: x["rule"],
+    )
+
+    return render_template(
+        "dashboard/developer_dashboard.html",
+        current_user=user,
+        runtime={
+            "python_version": sys.version.split()[0],
+            "flask_version": flask_version,
+            "env": current_app.config.get("ENV", "unknown"),
+            "debug": bool(current_app.config.get("DEBUG", False)),
+            "dev_login_enabled": DevAuthService.is_enabled(),
+            "db_dialect": db_dialect or "unavailable",
+            "db_connected": db_connected,
+            "table_count": table_count,
+            "alembic_revision": alembic_rev,
+            "route_count": len(route_rules),
+        },
+        role_options=DevAuthService.get_public_role_options(),
+        route_rules=route_rules[:25],
+    )
 
 
 # ==============================================================================
@@ -302,6 +375,9 @@ def requester_dashboard():
 def create_delivery_request():
     """Handle emergency delivery request submission by authenticated requesters."""
     user = AuthService.get_current_user()
+    if getattr(user, "is_dev_session", False):
+        flash("Temporary Development Mode sessions cannot create database delivery requests. Sign in with a real requester account.", "warning")
+        return redirect(url_for("dashboard.requester_dashboard"))
 
     emergency_type = request.form.get("emergency_type", "").strip()
     priority = request.form.get("priority", RequestPriority.HIGH.value).strip()

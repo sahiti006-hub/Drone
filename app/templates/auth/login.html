@@ -5,10 +5,96 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sign In | DroneDispatch</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .dev-login-panel {
+      margin-top: 22px;
+      padding: 18px;
+      border: 1.5px dashed #A52255;
+      border-radius: 14px;
+      background: #FFF5F7;
+    }
+    .dev-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: #FCEBF0;
+      border: 1px solid #EBCBD7;
+      color: #710D37;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .dev-role-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 14px 0 16px;
+    }
+    .dev-role-card {
+      border: 1.5px solid #EBCBD7;
+      border-radius: 12px;
+      background: #FFFFFF;
+      padding: 11px 12px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      color: #351523;
+    }
+    .dev-role-card:hover {
+      border-color: #861B49;
+      background: #FCEBF0;
+    }
+    .dev-role-card.selected {
+      background: linear-gradient(135deg, #590D2B 0%, #861B49 100%);
+      border-color: #590D2B;
+      color: #FFFFFF;
+      box-shadow: 0 6px 14px rgba(89, 13, 43, 0.18);
+    }
+    .dev-role-card .dev-role-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .dev-role-card .dev-role-desc {
+      font-size: 0.72rem;
+      opacity: 0.84;
+      line-height: 1.3;
+    }
+    .dev-role-status {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(22, 132, 91, 0.12);
+      color: #16845B;
+    }
+    .dev-role-status.missing {
+      background: rgba(213, 138, 39, 0.16);
+      color: #9A5F10;
+    }
+    .dev-role-card.selected .dev-role-status {
+      background: rgba(248, 220, 229, 0.25);
+      color: #FFFFFF;
+    }
+    @media (max-width: 480px) {
+      .dev-role-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
 <body style="background: linear-gradient(135deg, #FFF5F7 0%, #FCEBF0 100%);">
   <div class="auth-wrapper">
-    <div class="auth-card">
+    <div class="auth-card" style="max-width: {% if dev_login_enabled %}520px{% else %}440px{% endif %};">
       <div class="auth-header">
         <div style="font-size: 2.4rem; margin-bottom: 8px;">🚁</div>
         <h2 class="auth-title">DroneDispatch</h2>
@@ -29,32 +115,33 @@
         {% endif %}
       {% endwith %}
 
+      <!-- Standard Database-Backed Login -->
       <form action="{{ url_for('auth.login', next=request.args.get('next')) }}" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
 
         <div class="form-group" style="margin-bottom: 16px;">
           <label for="email" class="form-label">Authorized Account Email</label>
-          <input 
-            type="email" 
-            id="email" 
-            name="email" 
-            class="form-input" 
-            placeholder="e.g. requester@hospital.org" 
-            value="{{ email or '' }}" 
-            required 
+          <input
+            type="email"
+            id="email"
+            name="email"
+            class="form-input"
+            placeholder="e.g. requester@hospital.org"
+            value="{{ email or '' }}"
+            required
             autofocus
           >
         </div>
 
         <div class="form-group" style="margin-bottom: 18px;">
           <label for="password" class="form-label">Account Password</label>
-          <input 
-            type="password" 
-            id="password" 
-            name="password" 
-            class="form-input" 
-            placeholder="Enter your security password" 
+          <input
+            type="password"
+            id="password"
+            name="password"
+            class="form-input"
+            placeholder="Enter your security password"
             required
           >
         </div>
@@ -69,6 +156,62 @@
         <button type="submit" class="btn btn-primary" style="width: 100%; padding: 13px; font-size: 1rem;">Sign In to Console &rarr;</button>
       </form>
 
+      {% if dev_login_enabled %}
+      <!-- Temporary Development-Only Role Login (Never enabled in production or Vercel) -->
+      <section class="dev-login-panel" aria-label="Development Mode Role Login">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <span class="dev-badge">🛠️ Development Mode</span>
+          <span style="font-size: 0.72rem; color: #806775; font-weight: 600;">Local testing only &bull; Disabled in production</span>
+        </div>
+
+        <p style="margin: 10px 0 6px; font-size: 0.8rem; color: #351523;">
+          Select a role and enter its temporary local development password configured in environment variables or <code>dev_auth.local.json</code>.
+        </p>
+
+        <form action="{{ url_for('auth.dev_login', next=request.args.get('next')) }}" method="POST" id="devLoginForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+          <input type="hidden" name="dev_role" id="devRoleInput" value="{{ selected_dev_role or 'DEVELOPER' }}">
+
+          <div class="dev-role-grid" role="radiogroup" aria-label="Select development role">
+            {% for opt in dev_roles %}
+            <button
+              type="button"
+              class="dev-role-card {% if (selected_dev_role or 'DEVELOPER') == opt.role %}selected{% endif %}"
+              data-dev-role="{{ opt.role }}"
+              aria-pressed="{{ 'true' if (selected_dev_role or 'DEVELOPER') == opt.role else 'false' }}"
+            >
+              <span class="dev-role-title">
+                <span>{{ opt.icon }} {{ opt.label }}</span>
+                <span class="dev-role-status {% if not opt.configured %}missing{% endif %}">
+                  {% if opt.configured %}Ready{% else %}Not Set{% endif %}
+                </span>
+              </span>
+              <span class="dev-role-desc">{{ opt.description }}</span>
+            </button>
+            {% endfor %}
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px;">
+            <label for="dev_password" class="form-label" style="font-size: 0.82rem;">Temporary Role Password</label>
+            <input
+              type="password"
+              id="dev_password"
+              name="dev_password"
+              class="form-input"
+              placeholder="Enter temporary password for selected role"
+              autocomplete="off"
+              required
+            >
+          </div>
+
+          <button type="submit" class="btn btn-outline" style="width: 100%; padding: 11px; font-weight: 700; border-color: #861B49; color: #590D2B; background: #FFFFFF;">
+            Continue in Development Mode &rarr;
+          </button>
+        </form>
+      </section>
+      {% endif %}
+
       <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--color-border); text-align: center; font-size: 0.8rem; color: var(--color-text-secondary);">
         🔒 Authenticated Enterprise Access &bull; DroneDispatch Operations Console
       </div>
@@ -76,5 +219,26 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% if dev_login_enabled %}
+  <script>
+    (function() {
+      const cards = document.querySelectorAll('.dev-role-card');
+      const roleInput = document.getElementById('devRoleInput');
+      if (!cards.length || !roleInput) return;
+
+      cards.forEach(function(card) {
+        card.addEventListener('click', function() {
+          cards.forEach(function(c) {
+            c.classList.remove('selected');
+            c.setAttribute('aria-pressed', 'false');
+          });
+          card.classList.add('selected');
+          card.setAttribute('aria-pressed', 'true');
+          roleInput.value = card.getAttribute('data-dev-role');
+        });
+      });
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>

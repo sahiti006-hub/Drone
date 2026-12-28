@@ -85,6 +85,8 @@ def handle_saved_locations():
     from app.models.saved_location import SavedLocation
 
     if request.method == "POST":
+        if getattr(user, "is_dev_session", False):
+            return jsonify({"status": "error", "message": "Temporary development sessions cannot write saved locations to the database."}), 403
         data = request.get_json(silent=True) or request.form
         label = data.get("label", "").strip()
         loc_type = data.get("location_type", "HOSPITAL").upper()
@@ -109,6 +111,15 @@ def handle_saved_locations():
         db.session.add(loc)
         db.session.commit()
         return jsonify({"status": "success", "location": loc.to_dict()}), 201
+
+    if getattr(user, "is_dev_session", False):
+        return jsonify({
+            "status": "success",
+            "locations": [
+                {"id": 0, "label": "Victoria Hospital Trauma Center", "location_type": "HOSPITAL", "address": "Fort Road, Kalasipalya", "latitude": 12.9634, "longitude": 77.5756},
+                {"id": 0, "label": "Bowring & Lady Curzon Hospital", "location_type": "HOSPITAL", "address": "Shivaji Nagar", "latitude": 12.9833, "longitude": 77.6044},
+            ],
+        }), 200
 
     locations = user.saved_locations.order_by(SavedLocation.created_at.desc()).all()
     # If user has no saved locations yet, initialize with standard regional hospital hubs

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Developer Dashboard{% endblock %}
+{% block page_title %}🛠️ Developer Diagnostics Console{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 20px; padding: 14px 18px; border-radius: var(--radius-md); background: #FFF3CD; border: 1px solid #E6C365; color: #6E4A00; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+  <div>
+    <strong>Development Mode Active</strong> — Temporary in-memory session (not stored in the database). Disabled automatically in production and on Vercel.
+  </div>
+  <span style="font-size: 0.76rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(110, 74, 0, 0.12);">
+    ENV: {{ runtime.env | upper }}
+  </span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 22px;">
+  <div class="card" style="padding: 18px;">
+    <div style="font-size: 0.78rem; color: var(--color-text-secondary); font-weight: 600;">Python / Flask</div>
+    <div style="font-size: 1.3rem; font-weight: 800; color: var(--color-deep-wine); margin-top: 6px;">{{ runtime.python_version }} / {{ runtime.flask_version }}</div>
+  </div>
+  <div class="card" style="padding: 18px;">
+    <div style="font-size: 0.78rem; color: var(--color-text-secondary); font-weight: 600;">Database Status</div>
+    <div style="font-size: 1.3rem; font-weight: 800; color: {% if runtime.db_connected %}#16845B{% else %}#C43E54{% endif %}; margin-top: 6px;">
+      {% if runtime.db_connected %}Connected{% else %}Unavailable{% endif %} ({{ runtime.db_dialect }})
+    </div>
+  </div>
+  <div class="card" style="padding: 18px;">
+    <div style="font-size: 0.78rem; color: var(--color-text-secondary); font-weight: 600;">Schema Revision</div>
+    <div style="font-size: 1.2rem; font-weight: 800; color: var(--color-deep-wine); margin-top: 6px;">{{ runtime.alembic_revision }}</div>
+    <div style="font-size: 0.74rem; color: var(--color-text-secondary);">{{ runtime.table_count }} tables detected</div>
+  </div>
+  <div class="card" style="padding: 18px;">
+    <div style="font-size: 0.78rem; color: var(--color-text-secondary); font-weight: 600;">Registered Routes</div>
+    <div style="font-size: 1.3rem; font-weight: 800; color: var(--color-deep-wine); margin-top: 6px;">{{ runtime.route_count }}</div>
+  </div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 22px;">
+  <div class="card" style="padding: 20px;">
+    <h3 style="margin: 0 0 12px; font-size: 1rem; color: var(--color-deep-wine);">Temporary Dev Login Roles</h3>
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      {% for opt in role_options %}
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: #FFF5F7; border: 1px solid var(--color-border);">
+        <div>
+          <div style="font-weight: 700; font-size: 0.88rem; color: var(--color-deep-wine);">{{ opt.icon }} {{ opt.label }}</div>
+          <div style="font-size: 0.74rem; color: var(--color-text-secondary);">Env: <code>{{ opt.env_password }}</code></div>
+        </div>
+        <span style="font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: {% if opt.configured %}rgba(22,132,91,0.14){% else %}rgba(213,138,39,0.18){% endif %}; color: {% if opt.configured %}#16845B{% else %}#9A5F10{% endif %};">
+          {% if opt.configured %}Configured{% else %}Not Set{% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card" style="padding: 20px;">
+    <h3 style="margin: 0 0 12px; font-size: 1rem; color: var(--color-deep-wine);">Quick Navigation</h3>
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <a href="{{ url_for('health.health_check') }}" class="btn btn-outline" style="justify-content: flex-start;">🩺 Public Health Endpoint (/api/health)</a>
+      <a href="{{ url_for('booking.new_booking') }}" class="btn btn-outline" style="justify-content: flex-start;">🚁 Booking Interface (/book)</a>
+      <a href="{{ url_for('analytics.delivery_monitor') }}" class="btn btn-outline" style="justify-content: flex-start;">📍 Live Delivery Tracking</a>
+      <a href="{{ url_for('delivery.list_requests') }}" class="btn btn-outline" style="justify-content: flex-start;">📑 Delivery Requests List</a>
+    </div>
+    <p style="margin: 14px 0 0; font-size: 0.76rem; color: var(--color-text-secondary);">
+      Note: Credentials, connection strings, and secrets are never displayed on this dashboard.
+    </p>
+  </div>
+</div>
+
+<div class="card" style="padding: 20px;">
+  <h3 style="margin: 0 0 12px; font-size: 1rem; color: var(--color-deep-wine);">Registered Flask Routes (First 25)</h3>
+  <div style="overflow-x: auto;">
+    <table class="table" style="width: 100%; border-collapse: collapse; font-size: 0.82rem;">
+      <thead>
+        <tr style="text-align: left; border-bottom: 1px solid var(--color-border); color: var(--color-deep-wine);">
+          <th style="padding: 8px 10px;">Route</th>
+          <th style="padding: 8px 10px;">Endpoint</th>
+          <th style="padding: 8px 10px;">Methods</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in route_rules %}
+        <tr style="border-bottom: 1px solid #FCEBF0;">
+          <td style="padding: 7px 10px;"><code>{{ r.rule }}</code></td>
+          <td style="padding: 7px 10px;">{{ r.endpoint }}</td>
+          <td style="padding: 7px 10px;">{{ r.methods }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

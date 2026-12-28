@@ -86,6 +86,22 @@ class AuthService:
         g.current_user = user
         cls.clear_login_failures(user.email)
 
+    @classmethod
+    def login_dev_user(cls, dev_user) -> None:
+        """Establish a temporary development-only session (no DB user created)."""
+        session.clear()  # Prevent session fixation
+        session.permanent = False
+        session["dev_login"] = True
+        session["dev_role"] = dev_user.role
+        session["dev_name"] = dev_user.full_name
+        session["dev_email"] = dev_user.email
+        session["user_id"] = dev_user.id
+        session["user_name"] = dev_user.full_name
+        session["user_email"] = dev_user.email
+        session["user_role"] = dev_user.role
+        g.current_user = dev_user
+        cls.clear_login_failures(f"dev:{dev_user.role.lower()}")
+
     @staticmethod
     def logout_user() -> None:
         """Terminate the active session completely."""
@@ -95,6 +111,29 @@ class AuthService:
     @staticmethod
     def get_current_user() -> User | None:
         """Retrieve the active user from session or database context."""
+        # Handle temporary development-only session (hard-blocked outside dev mode)
+        if session.get("dev_login") is True:
+            from app.services.dev_auth_service import DevAuthService, DevSessionUser, DEV_ROLES
+
+            if not DevAuthService.is_enabled():
+                session.clear()
+                g.current_user = None
+                return None
+
+            dev_role = str(session.get("dev_role", "")).upper()
+            if dev_role not in DEV_ROLES:
+                session.clear()
+                g.current_user = None
+                return None
+
+            dev_user = DevSessionUser(
+                role=dev_role,
+                full_name=session.get("dev_name", DEV_ROLES[dev_role]["default_name"]),
+                email=session.get("dev_email", DEV_ROLES[dev_role]["default_email"]),
+            )
+            g.current_user = dev_user
+            return dev_user
+
         user_id = session.get("user_id")
         if not user_id:
             g.current_user = None

@@ -154,9 +154,15 @@ def create_app(config_name=None):
     @flask_app.context_processor
     def inject_template_globals():
         from app.services.auth_service import AuthService
+        from app.services.dev_auth_service import DevAuthService
         from flask import g
         user = getattr(g, "current_user", None) or AuthService.get_current_user()
-        return {"current_user": user, "user": user}
+        return {
+            "current_user": user,
+            "user": user,
+            "is_dev_session": bool(getattr(user, "is_dev_session", False)),
+            "dev_login_enabled": DevAuthService.is_enabled(),
+        }
 
     # Security Headers Hook
     @flask_app.after_request

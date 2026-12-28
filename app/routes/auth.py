@@ -1,9 +1,20 @@
 from urllib.parse import urlparse
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from app.services.auth_service import AuthService
+from app.services.dev_auth_service import DevAuthService
 from app.services.user_service import UserService
 
 auth_bp = Blueprint("auth", __name__)
+
+
+def _login_template_context(email: str = "", selected_dev_role: str = "DEVELOPER") -> dict:
+    dev_enabled = DevAuthService.is_enabled()
+    return {
+        "email": email,
+        "dev_login_enabled": dev_enabled,
+        "dev_roles": DevAuthService.get_public_role_options() if dev_enabled else [],
+        "selected_dev_role": selected_dev_role,
+    }
 
 
 def is_safe_redirect_url(target: str) -> bool:
@@ -31,7 +42,7 @@ def login():
 
         if not email or not password:
             flash("Please enter both email and password.", "danger")
-            return render_template("auth/login.html", email=email), 400
+            return render_template("auth/login.html", **_login_template_context(email=email)), 400
 
         # Check rate-limiting
         is_locked, remaining_seconds = AuthService.is_rate_limited(email)
@@ -40,7 +51,7 @@ def login():
                 f"Too many failed login attempts. Account temporarily locked. Please retry in {remaining_seconds} seconds.",
                 "danger",
             )
-            return render_template("auth/login.html", email=email), 429
+            return render_template("auth/login.html", **_login_template_context(email=email)), 429
 
         # Verify credentials
         try:
@@ -49,16 +60,16 @@ def login():
             import logging
             logging.getLogger(__name__).error(f"Authentication database connectivity error: {exc}", exc_info=True)
             flash("Authentication service is temporarily unavailable. Database connection could not be established.", "danger")
-            return render_template("auth/login.html", email=email), 503
+            return render_template("auth/login.html", **_login_template_context(email=email)), 503
 
         if not user:
             AuthService.record_login_failure(email)
             flash("Invalid email or password. Please verify your credentials.", "danger")
-            return render_template("auth/login.html", email=email), 401
+            return render_template("auth/login.html", **_login_template_context(email=email)), 401
 
         if not user.is_active:
             flash("Your account has been deactivated. Contact the system administrator.", "danger")
-            return render_template("auth/login.html", email=email), 403
+            return render_template("auth/login.html", **_login_template_context(email=email)), 403
 
         # Login and establish session
         AuthService.login_user(user, remember=remember)
@@ -68,7 +79,56 @@ def login():
             return redirect(next_url)
         return redirect(url_for("dashboard.index"))
 
-    return render_template("auth/login.html")
+    return render_template("auth/login.html", **_login_template_context())
+
+
+@auth_bp.route("/login/dev", methods=["POST"])
+def dev_login():
+    """Temporary role-based login strictly restricted to local development mode."""
+    if not DevAuthService.is_enabled():
+        abort(404)
+
+    role = request.form.get("dev_role", "").strip().upper()
+    password = request.form.get("dev_password", "")
+    next_url = request.args.get("next") or request.form.get("next")
+
+    if not role or not password:
+        flash("Please select a role and enter its temporary development password.", "danger")
+        return render_template("auth/login.html", **_login_template_context(selected_dev_role=role or "DEVELOPER")), 400
+
+    rate_key = f"dev:{role.lower()}"
+    is_locked, remaining_seconds = AuthService.is_rate_limited(rate_key)
+    if is_locked:
+        flash(
+            f"Too many failed development login attempts. Please retry in {remaining_seconds} seconds.",
+            "danger",
+        )
+        return render_template("auth/login.html", **_login_template_context(selected_dev_role=role)), 429
+
+    dev_user, err_code = DevAuthService.authenticate(role, password)
+    if err_code == "disabled":
+        abort(404)
+    if err_code == "invalid_role":
+        flash("Invalid development role selected.", "danger")
+        return render_template("auth/login.html", **_login_template_context()), 400
+    if err_code == "unconfigured":
+        flash(
+            f"Temporary password for {role} is not configured. "
+            f"Set DEV_LOGIN_{role}_PASSWORD or configure dev_auth.local.json.",
+            "warning",
+        )
+        return render_template("auth/login.html", **_login_template_context(selected_dev_role=role)), 503
+    if not dev_user:
+        AuthService.record_login_failure(rate_key)
+        flash("Invalid temporary development credentials for the selected role.", "danger")
+        return render_template("auth/login.html", **_login_template_context(selected_dev_role=role)), 401
+
+    AuthService.login_dev_user(dev_user)
+    flash(f"Signed in via Development Mode as {dev_user.role}. Temporary session active.", "info")
+
+    if next_url and is_safe_redirect_url(next_url):
+        return redirect(next_url)
+    return redirect(url_for("dashboard.index"))
 
 
 @auth_bp.route("/logout", methods=["GET", "POST"])
