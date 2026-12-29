@@ -1,14 +1,19 @@
 {% extends "base.html" %}
 
-{% block title %}Live Emergency Delivery Monitoring Console{% endblock %}
+{% block title %}Live Drone Tracking & Flight Simulator{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live_tracker.css') }}">
+{% endblock %}
 
 {% block content %}
 <div class="content-header">
   <div>
-    <h1 class="page-title">Emergency Delivery Monitoring Console</h1>
-    <p class="page-subtitle">Real-time tracking of emergency dispatches, hardware assignments, and simulation progress</p>
+    <h1 class="page-title">Track Deliveries & Live Flight Simulator</h1>
+    <p class="page-subtitle">Realistic software-based drone flight simulation along actual saved waypoints with battery, weather, and safety telemetry</p>
   </div>
-  <div style="display: flex; gap: 12px; align-items: center;">
+  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
     <a href="{{ url_for('analytics.export_deliveries_csv', status=filters.status, priority=filters.priority, emergency_type=filters.emergency_type, search=filters.search, sort_by=filters.sort_by) }}" class="btn btn-secondary">
       📥 Export Filtered CSV
     </a>
@@ -20,38 +25,257 @@
   </div>
 </div>
 
+<!-- ========================================================================
+     LIVE DRONE TRACKING & REALISTIC FLIGHT SIMULATOR COCKPIT
+     ======================================================================== -->
+<section class="live-studio-card" id="live-tracking-studio" aria-label="Live Drone Flight Simulator">
+  <!-- Studio Header Bar -->
+  <div class="live-studio-topbar">
+    <div class="live-selector-group">
+      <label for="lt-delivery-select" class="live-selector-label">Select Delivery</label>
+      <select id="lt-delivery-select" class="live-delivery-select" aria-label="Select delivery to simulate">
+        {% if deliveries %}
+          {% for d in deliveries %}
+          <option value="{{ d.id }}" {% if initial_delivery_id == d.id %}selected{% endif %}>
+            #{{ d.id }} ({{ d.request_reference }}) —
+            {% if d.drone_code %}{{ d.drone_code }}{% else %}Unassigned{% endif %}
+            {% if d.has_valid_route %}• {{ "%.2f"|format(d.estimated_distance_km or 0) }} km ({{ d.waypoint_count }} wps){% else %}• No Route{% endif %}
+            — {{ d.status }}
+          </option>
+          {% endfor %}
+        {% else %}
+          <option value="">No deliveries available</option>
+        {% endif %}
+      </select>
+    </div>
+
+    <div class="live-sim-pills">
+      <span id="lt-sim-state-pill" class="sim-phase-pill">
+        <span class="live-dot"></span>
+        <span id="lt-sim-state-text">PRE-FLIGHT</span>
+      </span>
+      <span class="sim-readonly-pill" title="Software simulation only — never modifies real delivery records or drone availability">
+        Software Simulation • Read-Only
+      </span>
+    </div>
+  </div>
+
+  <!-- Active Flight Phase & Battery Start Config Bar -->
+  <div class="lt-phase-strip">
+    <div class="lt-phase-readout">
+      <span class="lt-phase-chip" id="lt-phase-chip">PRE-FLIGHT</span>
+      <span id="lt-phase-desc">Ready for pre-flight checks and takeoff.</span>
+    </div>
+    <div class="lt-battery-config">
+      <span class="lt-sim-badge">SIMULATED</span>
+      <label for="lt-start-battery-slider">Start Battery:</label>
+      <input type="range" id="lt-start-battery-slider" min="20" max="100" step="5" value="90">
+      <span id="lt-start-battery-label" style="min-width: 34px; text-align: right;">90%</span>
+    </div>
+  </div>
+
+  <!-- Main Grid: Large Interactive Map + Compact Telemetry Panel -->
+  <div class="live-studio-grid">
+    <!-- Left Column: Map + Controls -->
+    <div class="live-map-column">
+      <div class="live-map-stage">
+        <div id="lt-tile-notice" class="live-tile-notice">
+          ⚠️ Map tiles offline. Rendering actual saved route vectors.
+        </div>
+        <div id="lt-map-banner" class="live-map-banner" role="status" aria-live="polite"></div>
+
+        <div id="live-tracking-map" aria-label="Interactive drone flight tracking map"></div>
+
+        <div class="live-map-legend" aria-label="Map legend">
+          <span class="live-legend-item"><span class="legend-swatch-pickup"></span> Pickup (P)</span>
+          <span class="live-legend-item"><span class="legend-swatch-dest"></span> Destination (D)</span>
+          <span class="live-legend-item"><span class="legend-swatch-wp"></span> Waypoint (W1..WN)</span>
+          <span class="live-legend-item"><span class="legend-swatch-completed"></span> Completed</span>
+          <span class="live-legend-item"><span class="legend-swatch-remaining"></span> Remaining</span>
+          <span class="live-legend-item"><span class="legend-swatch-corridor"></span> Corridor</span>
+          {% if is_developer %}
+          <span class="live-legend-item"><span class="legend-swatch-dev"></span> Deviation Test</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Simulation Controls Bar -->
+      <div class="live-controls-bar" aria-label="Simulation controls">
+        <div class="live-btn-row">
+          <button type="button" id="lt-btn-start" class="lt-btn lt-btn-primary">▶ Start Simulation</button>
+          <button type="button" id="lt-btn-pause" class="lt-btn" style="display: none;">⏸ Pause</button>
+          <button type="button" id="lt-btn-resume" class="lt-btn lt-btn-primary" style="display: none;">▶ Resume</button>
+          <span id="lt-completed-badge" class="lt-completed-badge">✓ Simulation Completed</span>
+          <button type="button" id="lt-btn-restart" class="lt-btn">↻ Restart</button>
+
+          <div class="lt-speed-group" role="group" aria-label="Simulation speed">
+            <button type="button" class="lt-speed-btn active" data-speed="1">1x</button>
+            <button type="button" class="lt-speed-btn" data-speed="2">2x</button>
+            <button type="button" class="lt-speed-btn" data-speed="5">5x</button>
+          </div>
+
+          {% if is_developer %}
+          <button type="button" id="lt-btn-deviation" class="lt-btn lt-btn-dev" disabled title="Developer-only test: simulate off-route deviation and return-to-route">
+            🧪 Test Deviation
+          </button>
+          {% endif %}
+        </div>
+
+        <div class="live-btn-row">
+          <button type="button" id="lt-btn-follow" class="lt-btn lt-btn-toggle">Follow Drone: OFF</button>
+          <button type="button" id="lt-btn-full-route" class="lt-btn lt-btn-toggle is-on">Show Full Route: ON</button>
+          <button type="button" id="lt-btn-waypoints" class="lt-btn lt-btn-toggle is-on">Waypoints: ON</button>
+          <button type="button" id="lt-btn-corridor" class="lt-btn lt-btn-toggle is-on">Corridor: ON</button>
+          <button type="button" id="lt-btn-fit" class="lt-btn" title="Fit map view to complete route">⤢ Fit</button>
+        </div>
+      </div>
+
+      <!-- Progress Strip -->
+      <div class="lt-progress-strip">
+        <div class="lt-progress-meta">
+          <span>Flight Progress: <strong id="lt-progress-label">0.0%</strong></span>
+          <span id="lt-dist-summary">0.00 km flown • 0.00 km left • 0.00 km total</span>
+        </div>
+        <div class="lt-progress-track">
+          <div id="lt-progress-fill" class="lt-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Live Simulated Telemetry Cockpit -->
+    <aside class="live-info-panel" aria-label="Live simulated telemetry">
+      <div class="live-panel-heading">
+        <span>📡 Telemetry <span class="lt-sim-badge">SIMULATED</span></span>
+        <span id="lt-info-status" class="badge badge-info">--</span>
+      </div>
+
+      <div class="lt-metric-hero">
+        <div class="lt-hero-box">
+          <div class="lt-hero-val" id="lt-hero-alt">0 m</div>
+          <div class="lt-hero-lbl">Alt AGL</div>
+        </div>
+        <div class="lt-hero-box">
+          <div class="lt-hero-val" id="lt-hero-speed">0 km/h</div>
+          <div class="lt-hero-lbl">Speed</div>
+        </div>
+        <div class="lt-hero-box">
+          <div class="lt-hero-val" id="lt-hero-eta">--:--</div>
+          <div class="lt-hero-lbl">ETA</div>
+        </div>
+        <div class="lt-hero-box">
+          <div class="lt-hero-val" id="lt-hero-batt">90%</div>
+          <div class="lt-hero-lbl">Battery</div>
+        </div>
+      </div>
+
+      <!-- Battery Visual Gauge -->
+      <div class="lt-battery-box">
+        <div class="lt-battery-head">
+          <span>🔋 Battery <span class="lt-sim-badge">SIM</span></span>
+          <span id="lt-battery-pct" class="lt-mono">90.0%</span>
+        </div>
+        <div class="lt-battery-track">
+          <div id="lt-battery-fill" class="lt-battery-fill"></div>
+        </div>
+        <div class="lt-battery-foot">
+          <span id="lt-battery-wh">-- / -- Wh</span>
+          <span id="lt-battery-endurance">Est. endurance: --:--</span>
+        </div>
+      </div>
+
+      <div class="lt-info-list">
+        <div class="lt-info-row"><span class="lt-info-key">Delivery ID</span><span class="lt-info-val lt-mono" id="lt-info-delivery-id">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Drone &amp; Model</span><span class="lt-info-val" id="lt-info-drone">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Assigned Operator</span><span class="lt-info-val" id="lt-info-operator">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Pickup</span><span class="lt-info-val" id="lt-info-pickup">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Destination</span><span class="lt-info-val" id="lt-info-destination">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Saved Route</span><span class="lt-info-val" id="lt-info-route-meta">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Current / Next WP</span><span class="lt-info-val lt-mono" id="lt-info-wp-nav">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Lat / Lon (SIM)</span><span class="lt-info-val lt-mono" id="lt-info-latlon">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Alt / Target Alt</span><span class="lt-info-val lt-mono" id="lt-info-altitude">0.0 m / 60 m</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Speed / Cruise</span><span class="lt-info-val lt-mono" id="lt-info-speed">0.0 / 60 km/h (1x)</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Compass Heading</span><span class="lt-info-val lt-mono" id="lt-info-heading">0.0°</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Dist Travelled</span><span class="lt-info-val lt-mono" id="lt-info-dist-travelled">0.000 km</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Dist Remaining</span><span class="lt-info-val lt-mono" id="lt-info-dist-remaining">0.000 km</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">ETA / Duration</span><span class="lt-info-val lt-mono"><span id="lt-info-eta">--:--</span> • <span id="lt-info-duration">00:00</span></span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Signal Strength</span><span class="lt-info-val lt-mono" id="lt-info-signal">100% (SIM)</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Last Updated</span><span class="lt-info-val lt-mono" id="lt-info-updated">--:--:--</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Sub-panels: Ordered Waypoints | Weather & Safety | Alerts Feed -->
+  <div class="lt-subgrid">
+    <div class="lt-subpanel">
+      <div class="lt-subpanel-title">
+        <span>📍 Route Waypoints (Click to Focus)</span>
+        <span id="lt-wp-count-badge" class="lt-sim-badge">0 waypoints</span>
+      </div>
+      <div id="lt-waypoint-list" class="lt-waypoint-list"></div>
+    </div>
+
+    <div class="lt-subpanel">
+      <div class="lt-subpanel-title">
+        <span>🌦 Weather &amp; Flight Safety</span>
+        <span id="lt-weather-safety" class="lt-safety-pill safe">SAFE</span>
+      </div>
+      <div class="lt-info-list">
+        <div class="lt-info-row"><span class="lt-info-key">Source</span><span class="lt-info-val" id="lt-weather-source">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Conditions</span><span class="lt-info-val" id="lt-weather-summary">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Wind Speed</span><span class="lt-info-val lt-mono" id="lt-weather-wind">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Wind Direction</span><span class="lt-info-val lt-mono" id="lt-weather-wind-dir">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Visibility</span><span class="lt-info-val lt-mono" id="lt-weather-vis">--</span></div>
+        <div class="lt-info-row"><span class="lt-info-key">Precipitation</span><span class="lt-info-val lt-mono" id="lt-weather-precip">--</span></div>
+      </div>
+    </div>
+
+    <div class="lt-subpanel">
+      <div class="lt-subpanel-title">
+        <span>⚠ Safety &amp; Simulation Alerts</span>
+        <span class="lt-sim-badge">LIVE</span>
+      </div>
+      <div id="lt-alert-feed" class="lt-alert-feed"></div>
+    </div>
+  </div>
+
+  <!-- 10-Stage Flight Lifecycle Timeline -->
+  <div class="lt-timeline-wrap" aria-label="Flight lifecycle timeline">
+    <div class="lt-timeline-header">
+      <span class="lt-timeline-title">Flight Lifecycle Timeline</span>
+      <span class="lt-timeline-note">Simulated visualization only — ARRIVED appears only after descending &amp; landing complete. Real records are never modified.</span>
+    </div>
+    <div class="lt-timeline">
+      <div class="lt-stage" data-stage="1"><div class="lt-stage-num">1</div><div class="lt-stage-label">Booking confirmed</div></div>
+      <div class="lt-stage" data-stage="2"><div class="lt-stage-num">2</div><div class="lt-stage-label">Drone assigned</div></div>
+      <div class="lt-stage" data-stage="3"><div class="lt-stage-num">3</div><div class="lt-stage-label">Pre-flight checks</div></div>
+      <div class="lt-stage" data-stage="4"><div class="lt-stage-num">4</div><div class="lt-stage-label">Takeoff</div></div>
+      <div class="lt-stage" data-stage="5"><div class="lt-stage-num">5</div><div class="lt-stage-label">Ascending</div></div>
+      <div class="lt-stage" data-stage="6"><div class="lt-stage-num">6</div><div class="lt-stage-label">Cruise</div></div>
+      <div class="lt-stage" data-stage="7"><div class="lt-stage-num">7</div><div class="lt-stage-label">Waypoint navigation</div></div>
+      <div class="lt-stage" data-stage="8"><div class="lt-stage-num">8</div><div class="lt-stage-label">Destination approach</div></div>
+      <div class="lt-stage" data-stage="9"><div class="lt-stage-num">9</div><div class="lt-stage-label">Landing</div></div>
+      <div class="lt-stage" data-stage="10"><div class="lt-stage-num">10</div><div class="lt-stage-label">Simulated arrival</div></div>
+    </div>
+  </div>
+</section>
+
 <!-- Operational Metric Badges -->
 <div class="stats-grid" style="margin-bottom: 24px;">
   <div class="stat-card">
     <div class="stat-icon" style="background-color: var(--color-soft-blush); color: var(--color-deep-wine);">📦</div>
-    <div>
-      <div class="stat-value">{{ metrics.total_requests }}</div>
-      <div class="stat-label">Total Requests</div>
-    </div>
+    <div><div class="stat-value">{{ metrics.total_requests }}</div><div class="stat-label">Total Requests</div></div>
   </div>
-
   <div class="stat-card">
     <div class="stat-icon" style="background-color: #FEF5E7; color: #D58A27;">⏳</div>
-    <div>
-      <div class="stat-value">{{ metrics.pending_requests }}</div>
-      <div class="stat-label">Pending Triage</div>
-    </div>
+    <div><div class="stat-value">{{ metrics.pending_requests }}</div><div class="stat-label">Pending Triage</div></div>
   </div>
-
   <div class="stat-card">
     <div class="stat-icon" style="background-color: var(--color-blush); color: var(--color-deep-wine);">🚁</div>
-    <div>
-      <div class="stat-value">{{ metrics.in_transit_drones }}</div>
-      <div class="stat-label">Drones In Transit</div>
-    </div>
+    <div><div class="stat-value">{{ metrics.in_transit_drones }}</div><div class="stat-label">Drones In Transit</div></div>
   </div>
-
   <div class="stat-card">
     <div class="stat-icon" style="background-color: #E6F5EE; color: #16845B;">✅</div>
-    <div>
-      <div class="stat-value">{{ metrics.completed_deliveries }}</div>
-      <div class="stat-label">Completed Deliveries</div>
-    </div>
+    <div><div class="stat-value">{{ metrics.completed_deliveries }}</div><div class="stat-label">Completed Deliveries</div></div>
   </div>
 </div>
 
@@ -59,58 +283,33 @@
 <div class="dashboard-card" style="margin-bottom: 24px;">
   <div class="card-body" style="padding: 16px 20px;">
     <form method="GET" action="{{ url_for('analytics.delivery_monitor') }}" style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end;">
-      <!-- Search Input -->
       <div style="flex: 1; min-width: 180px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">
-          Search Keywords
-        </label>
-        <input type="text" name="search" value="{{ filters.search }}" placeholder="Search ID, Type, Hospital..." class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
+        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Search Keywords</label>
+        <input type="text" name="search" value="{{ filters.search }}" placeholder="Search ID, Type, Description..." class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
       </div>
-
-      <!-- Status Filter -->
       <div style="min-width: 140px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">
-          Delivery Status
-        </label>
+        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Delivery Status</label>
         <select name="status" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
           <option value="ALL" {% if filters.status == 'ALL' %}selected{% endif %}>All Statuses</option>
-          {% for st in statuses %}
-          <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
-          {% endfor %}
+          {% for st in statuses %}<option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}
         </select>
       </div>
-
-      <!-- Priority Filter -->
       <div style="min-width: 130px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">
-          Priority
-        </label>
+        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Priority</label>
         <select name="priority" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
           <option value="ALL" {% if filters.priority == 'ALL' %}selected{% endif %}>All Priorities</option>
-          {% for p in priorities %}
-          <option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p }}</option>
-          {% endfor %}
+          {% for p in priorities %}<option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
         </select>
       </div>
-
-      <!-- Emergency Category Filter -->
       <div style="min-width: 160px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">
-          Emergency Category
-        </label>
+        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Delivery Category</label>
         <select name="emergency_type" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
           <option value="ALL" {% if filters.emergency_type == 'ALL' %}selected{% endif %}>All Types</option>
-          {% for et in emergency_types %}
-          <option value="{{ et }}" {% if filters.emergency_type == et %}selected{% endif %}>{{ et }}</option>
-          {% endfor %}
+          {% for et in emergency_types %}<option value="{{ et }}" {% if filters.emergency_type == et %}selected{% endif %}>{{ et }}</option>{% endfor %}
         </select>
       </div>
-
-      <!-- Sorting -->
       <div style="min-width: 150px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase;">
-          Sort By
-        </label>
+        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Sort By</label>
         <select name="sort_by" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
           <option value="created_desc" {% if filters.sort_by == 'created_desc' %}selected{% endif %}>Newest First</option>
           <option value="created_asc" {% if filters.sort_by == 'created_asc' %}selected{% endif %}>Oldest First</option>
@@ -118,27 +317,19 @@
           <option value="payload_desc" {% if filters.sort_by == 'payload_desc' %}selected{% endif %}>Payload Mass (Heavy ➔ Light)</option>
         </select>
       </div>
-
-      <!-- Buttons -->
       <div style="display: flex; gap: 8px;">
-        <button type="submit" class="btn btn-primary" style="padding: 7px 16px;">
-          Filter
-        </button>
-        <a href="{{ url_for('analytics.delivery_monitor') }}" class="btn btn-secondary" style="padding: 7px 14px;">
-          Reset
-        </a>
+        <button type="submit" class="btn btn-primary" style="padding: 7px 16px;">Filter</button>
+        <a href="{{ url_for('analytics.delivery_monitor') }}" class="btn btn-secondary" style="padding: 7px 14px;">Reset</a>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Live Deliveries Table -->
+<!-- Monitored Deliveries Table -->
 <div class="dashboard-card">
   <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
     <h2 class="card-title">Monitored Deliveries ({{ deliveries|length }} records)</h2>
-    <span style="font-size: 0.8rem; color: #64748b;">
-      Authoritative Database Snapshot
-    </span>
+    <span style="font-size: 0.8rem; color: var(--color-text-secondary);">Click <strong>Track Live</strong> on any row to load its drone and saved route</span>
   </div>
   <div class="card-body" style="padding: 0;">
     <div class="table-responsive">
@@ -146,92 +337,66 @@
         <thead>
           <tr>
             <th>ID</th>
-            <th>Emergency Manifest</th>
-            <th>Requester / Hospital</th>
+            <th>Cargo Manifest</th>
+            <th>Requester</th>
             <th>Dispatched Drone</th>
-            <th>Est. Route Metrics</th>
-            <th>Mission Progress</th>
+            <th>Route Metrics</th>
+            <th>Saved Sim Progress</th>
             <th>Status</th>
             <th>Action</th>
           </tr>
         </thead>
         <tbody>
           {% for d in deliveries %}
-          <tr>
+          <tr data-delivery-row-id="{{ d.id }}" {% if initial_delivery_id == d.id %}class="lt-row-selected"{% endif %}>
+            <td><a href="{{ url_for('delivery.view_detail', request_id=d.id) }}" style="font-weight: 800; color: var(--color-primary);">#{{ d.id }}</a></td>
             <td>
-              <a href="{{ url_for('delivery.view_detail', request_id=d.id) }}" style="font-weight: 800; color: var(--color-primary);">
-                #{{ d.id }}
-              </a>
-            </td>
-
-            <td>
-              <div style="font-weight: 700; color: #0f172a;">{{ d.emergency_type }}</div>
+              <div style="font-weight: 700; color: var(--color-text-main);">{{ d.emergency_type }}</div>
               <div style="display: flex; gap: 6px; align-items: center; margin-top: 2px;">
                 <span class="badge badge-{{ d.priority.lower() }}" style="font-size: 0.68rem;">{{ d.priority }}</span>
-                <span style="font-size: 0.72rem; color: #64748b;">{{ d.payload_weight_kg }} kg</span>
+                <span style="font-size: 0.72rem; color: var(--color-text-secondary);">{{ d.payload_weight_kg }} kg</span>
               </div>
             </td>
-
             <td>
-              <div style="font-weight: 600; color: #334155;">{{ d.requester_name }}</div>
-              <div style="font-size: 0.72rem; color: #94a3b8;">{{ d.created_at }}</div>
+              <div style="font-weight: 600; color: var(--color-text-main);">{{ d.requester_name }}</div>
+              <div style="font-size: 0.72rem; color: var(--color-text-secondary);">{{ d.created_at }}</div>
             </td>
-
             <td>
               {% if d.drone_code %}
-                <span style="font-family: monospace, monospace; font-weight: 700; color: #0369a1;">
-                  🚁 {{ d.drone_code }}
-                </span>
-                <div style="font-size: 0.72rem; color: #64748b;">{{ d.drone_model or '' }}</div>
+                <span style="font-family: monospace; font-weight: 700; color: var(--color-deep-wine);">🚁 {{ d.drone_code }}</span>
+                <div style="font-size: 0.72rem; color: var(--color-text-secondary);">{{ d.drone_model or '' }}</div>
               {% else %}
-                <span style="font-size: 0.78rem; color: #94a3b8; font-style: italic;">
-                  Unassigned
-                </span>
+                <span style="font-size: 0.78rem; color: var(--color-text-secondary); font-style: italic;">Unassigned</span>
               {% endif %}
             </td>
-
             <td>
-              {% if d.estimated_distance_km %}
-                <div style="font-size: 0.82rem; font-weight: 600; color: #0f172a;">
-                  {{ d.estimated_distance_km }} km | {{ d.estimated_duration_min }} min
-                </div>
-                <div style="font-size: 0.72rem; color: #64748b;">
-                  Energy: {{ d.estimated_energy_wh }} Wh
-                </div>
+              {% if d.estimated_distance_km is not none %}
+                <div style="font-size: 0.82rem; font-weight: 600; color: var(--color-text-main);">{{ "%.2f"|format(d.estimated_distance_km) }} km | {{ d.waypoint_count }} wps</div>
+                <div style="font-size: 0.72rem; color: var(--color-text-secondary);">Est. {{ d.estimated_duration_min }} min • {{ d.estimated_energy_wh }} Wh</div>
               {% else %}
-                <span style="font-size: 0.78rem; color: #94a3b8;">Pending Route</span>
+                <span style="font-size: 0.78rem; color: var(--color-text-secondary);">Pending Route</span>
               {% endif %}
             </td>
-
             <td style="min-width: 140px;">
               {% if d.simulation_id %}
                 <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 2px;">
-                  <span style="font-weight: 600; color: #475569;">{{ d.simulation_status }}</span>
+                  <span style="font-weight: 600; color: var(--color-text-secondary);">{{ d.simulation_status }}</span>
                   <span style="font-weight: 700; color: var(--color-primary);">{{ "%.0f"|format(d.progress_percent) }}%</span>
                 </div>
-                <div style="width: 100%; height: 6px; background-color: #e2e8f0; border-radius: 9999px; overflow: hidden;">
-                  <div style="height: 100%; width: {{ d.progress_percent }}%; background: linear-gradient(90deg, #2563eb, #06b6d4); border-radius: 9999px;"></div>
+                <div style="width: 100%; height: 6px; background-color: var(--color-blush); border-radius: 9999px; overflow: hidden;">
+                  <div style="height: 100%; width: {{ d.progress_percent }}%; background: linear-gradient(90deg, #590D2B, #A52255); border-radius: 9999px;"></div>
                 </div>
               {% else %}
-                <span style="font-size: 0.75rem; color: #94a3b8;">No Active Simulation</span>
+                <span style="font-size: 0.75rem; color: var(--color-text-secondary);">No Active Simulation</span>
               {% endif %}
             </td>
-
+            <td><span class="badge badge-{{ d.status.lower() }}">{{ d.status }}</span></td>
             <td>
-              <span class="badge badge-{{ d.status.lower() }}">
-                {{ d.status }}
-              </span>
-            </td>
-
-            <td>
-              <div style="display: flex; gap: 6px;">
-                <a href="{{ url_for('delivery.view_detail', request_id=d.id) }}" class="btn btn-sm btn-secondary" title="View Request Details">
-                  👁️ Details
-                </a>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-sm btn-primary lt-track-row-btn" data-delivery-id="{{ d.id }}">🛰 Track Live</button>
+                <a href="{{ url_for('delivery.view_detail', request_id=d.id) }}" class="btn btn-sm btn-secondary">Details</a>
                 {% if d.assignment_id %}
-                <a href="{{ url_for('simulation.view_by_assignment', assignment_id=d.assignment_id) }}" class="btn btn-sm btn-primary" title="Launch Interactive Simulation Cockpit">
-                  🎮 Cockpit
-                </a>
+                <a href="{{ url_for('simulation.view_by_assignment', assignment_id=d.assignment_id) }}" class="btn btn-sm btn-secondary">Cockpit</a>
                 {% endif %}
               </div>
             </td>
@@ -251,4 +416,31 @@
     </div>
   </div>
 </div>
+
+<script id="lt-initial-payload" type="application/json">
+  {{ initial_tracking | tojson }}
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='js/live_delivery_tracker.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    let initialPayload = null;
+    const payloadEl = document.getElementById('lt-initial-payload');
+    if (payloadEl && payloadEl.textContent.trim()) {
+      try {
+        initialPayload = JSON.parse(payloadEl.textContent);
+      } catch (e) {
+        console.error('Could not parse initial live tracking payload:', e);
+      }
+    }
+    window.liveDeliveryTracker = new window.LiveDeliveryTracker({
+      apiTemplate: '{{ url_for("analytics.api_delivery_tracking", request_id=999999) }}'.replace('999999', '__ID__'),
+      initialPayload: initialPayload,
+      isDeveloper: {{ 'true' if is_developer else 'false' }}
+    });
+  });
+</script>
 {% endblock %}

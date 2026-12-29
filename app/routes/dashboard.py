@@ -77,17 +77,23 @@ def developer_dashboard():
 
     try:
         engine = db.engine
-        db_dialect = engine.dialect.name
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+        if current_app.config.get("STORAGE_BACKEND") == "csv":
+            db_dialect = "csv"
             db_connected = True
-            insp = sa_inspect(engine)
-            tables = insp.get_table_names()
-            table_count = len(tables)
-            if "alembic_version" in tables:
-                row = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).fetchone()
-                if row:
-                    alembic_rev = row[0]
+            table_count = len(sa_inspect(engine).get_table_names())
+            alembic_rev = "N/A (CSV local store)"
+        else:
+            db_dialect = engine.dialect.name
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+                db_connected = True
+                insp = sa_inspect(engine)
+                tables = insp.get_table_names()
+                table_count = len(tables)
+                if "alembic_version" in tables:
+                    row = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).fetchone()
+                    if row:
+                        alembic_rev = row[0]
     except Exception:
         db_connected = False
 

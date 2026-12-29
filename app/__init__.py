@@ -81,10 +81,42 @@ def create_app(config_name=None):
 
     # Load configuration
     config_class = config_by_name.get(config_name, config_by_name["default"])
+    storage_backend = os.getenv("STORAGE_BACKEND", "sqlalchemy").strip().lower()
+    if storage_backend not in ("sqlalchemy", "csv"):
+        raise ValueError(f"Unsupported STORAGE_BACKEND '{storage_backend}'. Use 'sqlalchemy' or 'csv'.")
+
+    is_prod_or_vercel = (
+        config_name == "production"
+        or os.getenv("VERCEL") == "1"
+        or (isinstance(config_class, type) and issubclass(config_class, config_by_name["production"]))
+    )
+    if storage_backend == "csv" and is_prod_or_vercel:
+        raise ValueError(
+            "FATAL CONFIGURATION ERROR: STORAGE_BACKEND=csv is strictly prohibited in production and on Vercel. "
+            "Use an externally hosted persistent MySQL or PostgreSQL database."
+        )
+
     if config_name == "production" or (isinstance(config_class, type) and issubclass(config_class, config_by_name["production"])):
-        from app.config import validate_production_environment
+        from app.config import validate_production_environment, resolve_database_uri, resolve_engine_options
         validate_production_environment(config_class)
     flask_app.config.from_object(config_class)
+    flask_app.config["STORAGE_BACKEND"] = storage_backend if config_name != "testing" else flask_app.config.get("STORAGE_BACKEND", "sqlalchemy")
+
+    if config_name == "production":
+        live_db_uri = resolve_database_uri()
+        flask_app.config["SQLALCHEMY_DATABASE_URI"] = live_db_uri
+        flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = resolve_engine_options(live_db_uri)
+        flask_app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "")
+    elif storage_backend == "csv" and config_name != "testing":
+        from sqlalchemy.pool import StaticPool
+        from app.config import BASE_DIR
+        csv_dir = os.getenv("CSV_STORAGE_DIR", str((BASE_DIR / "data" / "csv").resolve()))
+        flask_app.config["CSV_STORAGE_DIR"] = csv_dir
+        flask_app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
+        flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+            "poolclass": StaticPool,
+            "connect_args": {"check_same_thread": False},
+        }
     flask_app.config["ENV"] = config_name
 
     # Apply ProxyFix when running behind a reverse proxy (e.g., Nginx, Traefik, AWS ALB)
@@ -105,6 +137,11 @@ def create_app(config_name=None):
 
     # Import models so SQLAlchemy and Alembic register all table metadata
     import app.models  # noqa: F401
+
+    # Initialize local-only CSV storage bridge when explicitly enabled
+    if flask_app.config.get("STORAGE_BACKEND") == "csv" and config_name != "testing":
+        from app.services.csv_sync_bridge import initialize_csv_backend
+        initialize_csv_backend(flask_app, db, flask_app.config["CSV_STORAGE_DIR"])
 
     # Register blueprints
     from app.routes.health import health_bp

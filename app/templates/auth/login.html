@@ -12,6 +12,13 @@
       border: 1.5px dashed #A52255;
       border-radius: 14px;
       background: #FFF5F7;
+      scroll-margin-top: 20px;
+      outline: none;
+    }
+    .dev-login-panel.focused-dev-panel {
+      border-style: solid;
+      border-color: #710D37;
+      box-shadow: 0 0 0 4px rgba(134, 27, 73, 0.14);
     }
     .dev-badge {
       display: inline-flex;
@@ -116,7 +123,11 @@
       {% endwith %}
 
       <!-- Standard Database-Backed Login -->
-      <form action="{{ url_for('auth.login', next=request.args.get('next')) }}" method="POST">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+        <span style="font-size: 0.76rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #590D2B;">Standard Account Login</span>
+        <span style="font-size: 0.7rem; color: #806775;">Database-backed session</span>
+      </div>
+      <form action="{{ url_for('auth.login', next=request.args.get('next')) }}" method="POST" id="standardLoginForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
 
@@ -130,7 +141,7 @@
             placeholder="e.g. requester@hospital.org"
             value="{{ email or '' }}"
             required
-            autofocus
+            {% if not focus_dev_login %}autofocus{% endif %}
           >
         </div>
 
@@ -157,15 +168,20 @@
       </form>
 
       {% if dev_login_enabled %}
+      <div style="display: flex; align-items: center; gap: 10px; margin: 22px 0 6px;">
+        <div style="flex: 1; height: 1px; background: #EBCBD7;"></div>
+        <span style="font-size: 0.7rem; font-weight: 700; color: #806775; text-transform: uppercase; letter-spacing: 0.06em;">Or Local Testing</span>
+        <div style="flex: 1; height: 1px; background: #EBCBD7;"></div>
+      </div>
       <!-- Temporary Development-Only Role Login (Never enabled in production or Vercel) -->
-      <section class="dev-login-panel" aria-label="Development Mode Role Login">
+      <section class="dev-login-panel {% if focus_dev_login %}focused-dev-panel{% endif %}" id="devLoginSection" tabindex="-1" aria-label="Development Mode Role Login" style="margin-top: 10px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
           <span class="dev-badge">🛠️ Development Mode</span>
           <span style="font-size: 0.72rem; color: #806775; font-weight: 600;">Local testing only &bull; Disabled in production</span>
         </div>
 
         <p style="margin: 10px 0 6px; font-size: 0.8rem; color: #351523;">
-          Select a role and enter its temporary local development password configured in environment variables or <code>dev_auth.local.json</code>.
+          Select a role and enter its configured email and temporary local password from environment variables or <code>dev_auth.local.json</code>.
         </p>
 
         <form action="{{ url_for('auth.dev_login', next=request.args.get('next')) }}" method="POST" id="devLoginForm">
@@ -179,6 +195,7 @@
               type="button"
               class="dev-role-card {% if (selected_dev_role or 'DEVELOPER') == opt.role %}selected{% endif %}"
               data-dev-role="{{ opt.role }}"
+              data-dev-email="{{ opt.email }}"
               aria-pressed="{{ 'true' if (selected_dev_role or 'DEVELOPER') == opt.role else 'false' }}"
             >
               <span class="dev-role-title">
@@ -188,12 +205,27 @@
                 </span>
               </span>
               <span class="dev-role-desc">{{ opt.description }}</span>
+              <span class="dev-role-desc" style="font-size: 0.67rem; opacity: 0.9; word-break: break-all;">{{ opt.email }}</span>
             </button>
             {% endfor %}
           </div>
 
+          <div class="form-group" style="margin-bottom: 10px;">
+            <label for="dev_email" class="form-label" id="devEmailLabel" style="font-size: 0.82rem;">Development Email &mdash; {{ selected_dev_role or 'DEVELOPER' }}</label>
+            <input
+              type="email"
+              id="dev_email"
+              name="dev_email"
+              class="form-input"
+              placeholder="Enter configured email for selected role"
+              value="{{ dev_email or '' }}"
+              autocomplete="off"
+              required
+            >
+          </div>
+
           <div class="form-group" style="margin-bottom: 12px;">
-            <label for="dev_password" class="form-label" style="font-size: 0.82rem;">Temporary Role Password</label>
+            <label for="dev_password" class="form-label" id="devPasswordLabel" style="font-size: 0.82rem;">Temporary Password &mdash; {{ selected_dev_role or 'DEVELOPER' }}</label>
             <input
               type="password"
               id="dev_password"
@@ -219,26 +251,70 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
-  {% if dev_login_enabled %}
   <script>
     (function() {
+      function clearStaleAlerts() {
+        document.querySelectorAll('.flash-container').forEach(function(el) {
+          el.remove();
+        });
+      }
+
+      document.querySelectorAll('#standardLoginForm input, #devLoginForm input').forEach(function(input) {
+        input.addEventListener('input', clearStaleAlerts, { once: false });
+      });
+
+      const stdForm = document.getElementById('standardLoginForm');
+      if (stdForm) {
+        stdForm.addEventListener('submit', clearStaleAlerts);
+      }
+
+      const devForm = document.getElementById('devLoginForm');
+      if (devForm) {
+        devForm.addEventListener('submit', clearStaleAlerts);
+      }
+
+      const devSection = document.getElementById('devLoginSection');
+      const shouldFocusDev = {{ 'true' if focus_dev_login else 'false' }} || window.location.hash === '#devLoginSection' || new URLSearchParams(window.location.search).get('dev') === '1';
+      if (devSection && shouldFocusDev) {
+        devSection.classList.add('focused-dev-panel');
+        devSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const devEmailInput = document.getElementById('dev_email');
+        if (devEmailInput) {
+          setTimeout(function() { devEmailInput.focus(); }, 150);
+        }
+      }
+
       const cards = document.querySelectorAll('.dev-role-card');
       const roleInput = document.getElementById('devRoleInput');
+      const emailInput = document.getElementById('dev_email');
+      const emailLabel = document.getElementById('devEmailLabel');
+      const pwdLabel = document.getElementById('devPasswordLabel');
       if (!cards.length || !roleInput) return;
 
       cards.forEach(function(card) {
         card.addEventListener('click', function() {
+          clearStaleAlerts();
           cards.forEach(function(c) {
             c.classList.remove('selected');
             c.setAttribute('aria-pressed', 'false');
           });
           card.classList.add('selected');
           card.setAttribute('aria-pressed', 'true');
-          roleInput.value = card.getAttribute('data-dev-role');
+          const role = card.getAttribute('data-dev-role');
+          const roleEmail = card.getAttribute('data-dev-email') || '';
+          roleInput.value = role;
+          if (emailInput) {
+            emailInput.value = roleEmail;
+          }
+          if (emailLabel) {
+            emailLabel.textContent = 'Development Email — ' + role;
+          }
+          if (pwdLabel) {
+            pwdLabel.textContent = 'Temporary Password — ' + role;
+          }
         });
       });
     })();
   </script>
-  {% endif %}
 </body>
 </html>

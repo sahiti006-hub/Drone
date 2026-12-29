@@ -1,0 +1,996 @@
+/* ==============================================================================
+   DroneDispatch - Live Delivery Tracking & Realistic Flight Simulator Cockpit
+   Berry Wine & Blush Pink Theme
+   ============================================================================== */
+
+.live-studio-card {
+  background: #FFFFFF;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  box-shadow: 0 8px 26px rgba(89, 13, 43, 0.08);
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.live-studio-topbar {
+  background: linear-gradient(135deg, #590D2B 0%, #710D37 55%, #861B49 100%);
+  color: #FFFFFF;
+  padding: 14px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.live-selector-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 260px;
+  max-width: 600px;
+}
+
+.live-selector-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #F8DCE5;
+  white-space: nowrap;
+}
+
+.live-delivery-select {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.96);
+  color: #351523;
+  border: 1.5px solid #F5C8D7;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.live-delivery-select:focus {
+  border-color: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(248, 220, 229, 0.35);
+}
+
+.live-sim-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sim-phase-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 9999px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(248, 220, 229, 0.42);
+  color: #FFFFFF;
+}
+
+.sim-phase-pill .live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #F5C8D7;
+}
+
+.sim-phase-pill.is-flying {
+  background: #16845B;
+  border-color: #6EE7B7;
+}
+
+.sim-phase-pill.is-flying .live-dot {
+  background: #FFFFFF;
+  animation: pulseDot 1.1s ease-in-out infinite;
+}
+
+.sim-phase-pill.is-caution {
+  background: #D58A27;
+  border-color: #FDE68A;
+}
+
+.sim-phase-pill.is-complete {
+  background: #FCEBF0;
+  color: #590D2B;
+  border-color: #F5C8D7;
+}
+
+.sim-phase-pill.is-unavailable {
+  background: #C43E54;
+  border-color: #FECDD3;
+}
+
+.sim-readonly-pill {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(248, 220, 229, 0.18);
+  color: #FCEBF0;
+  border: 1px solid rgba(248, 220, 229, 0.3);
+}
+
+@keyframes pulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.45); opacity: 0.65; }
+}
+
+/* Aviation Phase Strip */
+.lt-phase-strip {
+  background: #FCEBF0;
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+}
+
+.lt-phase-readout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #590D2B;
+  font-weight: 700;
+}
+
+.lt-phase-chip {
+  background: #590D2B;
+  color: #FFFFFF;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.lt-sim-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #FCEBF0;
+  color: #710D37;
+  border: 1px solid #EBCBD7;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lt-battery-config {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #590D2B;
+}
+
+.lt-battery-config input[type="range"] {
+  width: 96px;
+  accent-color: #710D37;
+  cursor: pointer;
+}
+
+/* Main Split Grid: Large Map Focus + Right Telemetry Cockpit */
+.live-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  background: #FFF5F7;
+}
+
+@media (max-width: 1180px) {
+  .live-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.live-map-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--color-border);
+}
+
+@media (max-width: 1180px) {
+  .live-map-column {
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+}
+
+.live-map-stage {
+  position: relative;
+  width: 100%;
+  height: 530px;
+  min-height: 440px;
+  background: #FCEBF0;
+}
+
+@media (max-width: 640px) {
+  .live-map-stage {
+    height: 360px;
+    min-height: 320px;
+  }
+}
+
+#live-tracking-map {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+/* Map Overlays */
+.live-map-legend {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 450;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(6px);
+  border: 1px solid #EBCBD7;
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 4px 14px rgba(89, 13, 43, 0.14);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 13px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: #351523;
+  max-width: calc(100% - 28px);
+}
+
+.live-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-swatch-completed { width: 16px; height: 4px; border-radius: 2px; background: #710D37; }
+.legend-swatch-remaining { width: 16px; height: 0; border-top: 3px dashed #0E7490; }
+.legend-swatch-corridor { width: 14px; height: 10px; border-radius: 2px; background: rgba(165, 34, 85, 0.16); border: 1px solid rgba(165, 34, 85, 0.5); }
+.legend-swatch-wp { width: 10px; height: 10px; border-radius: 50%; background: #FCEBF0; border: 2px solid #861B49; }
+.legend-swatch-pickup { width: 10px; height: 10px; border-radius: 50%; background: #16845B; }
+.legend-swatch-dest { width: 10px; height: 10px; border-radius: 50%; background: #590D2B; }
+.legend-swatch-dev { width: 16px; height: 0; border-top: 3px dashed #D58A27; }
+
+.live-tile-notice {
+  display: none;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 460;
+  background: rgba(254, 245, 231, 0.96);
+  color: #9A5F10;
+  border: 1px solid #FDE68A;
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.live-map-banner {
+  display: none;
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 470;
+  background: #FFFFFF;
+  color: #590D2B;
+  border: 1.5px solid #A52255;
+  border-radius: 12px;
+  padding: 9px 16px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(89, 13, 43, 0.22);
+  max-width: 90%;
+  text-align: center;
+}
+
+.live-map-banner.is-success { border-color: #16845B; background: #E6F5EE; color: #0F5132; }
+.live-map-banner.is-warning { border-color: #D58A27; background: #FEF5E7; color: #7C4A03; }
+.live-map-banner.is-danger { border-color: #C43E54; background: #FCEBF0; color: #710D37; }
+
+/* Custom Leaflet Markers */
+.lt-pin-wrapper, .lt-drone-wrapper, .lt-arrow-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.lt-pin {
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(89, 13, 43, 0.35);
+  border: 2.5px solid #FFFFFF;
+}
+
+.lt-pin span {
+  transform: rotate(45deg);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.lt-pin-pickup { background: #16845B; }
+.lt-pin-dest { background: #590D2B; }
+
+.lt-wp-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2.5px solid #861B49;
+  color: #590D2B;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(89, 13, 43, 0.25);
+  transition: all 0.2s ease;
+}
+
+.lt-wp-dot.is-done {
+  background: #16845B;
+  border-color: #FFFFFF;
+  color: #FFFFFF;
+}
+
+.lt-wp-dot.is-current {
+  background: #710D37;
+  border-color: #F8DCE5;
+  color: #FFFFFF;
+  transform: scale(1.22);
+  box-shadow: 0 0 0 4px rgba(165, 34, 85, 0.28);
+}
+
+.lt-dir-arrow {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0E7490;
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 0 0 3px #FFFFFF;
+  pointer-events: none;
+}
+
+.lt-drone-rotator {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  filter: drop-shadow(0 6px 10px rgba(89, 13, 43, 0.38));
+  will-change: transform;
+}
+
+.lt-drone-pulse {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(165, 34, 85, 0.24);
+  pointer-events: none;
+}
+
+.lt-drone-rotator.is-flying .lt-drone-pulse {
+  animation: droneHalo 1.4s ease-out infinite;
+}
+
+.lt-drone-rotator.is-deviating .lt-drone-pulse {
+  background: rgba(213, 138, 39, 0.38);
+}
+
+.lt-drone-rotator.is-flying .lt-rotor {
+  animation: rotorSpin 0.26s linear infinite;
+}
+
+@keyframes droneHalo {
+  0% { transform: scale(0.75); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes rotorSpin {
+  0% { opacity: 0.96; }
+  50% { opacity: 0.32; }
+  100% { opacity: 0.96; }
+}
+
+/* Controls Strip */
+.live-controls-bar {
+  background: #FFFFFF;
+  border-top: 1px solid var(--color-border);
+  padding: 11px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.live-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.lt-btn {
+  border: 1.5px solid #EBCBD7;
+  background: #FCEBF0;
+  color: #590D2B;
+  font-weight: 700;
+  font-size: 0.77rem;
+  padding: 6px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lt-btn:hover:not(:disabled) {
+  background: #F8DCE5;
+  border-color: #861B49;
+}
+
+.lt-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lt-btn-primary {
+  background: linear-gradient(135deg, #590D2B 0%, #861B49 100%);
+  color: #FFFFFF;
+  border-color: #590D2B;
+  box-shadow: 0 3px 10px rgba(89, 13, 43, 0.22);
+}
+
+.lt-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #710D37 0%, #A52255 100%);
+}
+
+.lt-btn-toggle.is-on {
+  background: #590D2B;
+  color: #FFFFFF;
+  border-color: #590D2B;
+}
+
+.lt-btn-dev {
+  background: #FEF5E7;
+  color: #9A5F10;
+  border-color: #FCD34D;
+}
+
+.lt-btn-dev:hover:not(:disabled) {
+  background: #FDE68A;
+  border-color: #D58A27;
+}
+
+.lt-completed-badge {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #E6F5EE;
+  border: 1.5px solid #16845B;
+  color: #0F5132;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.lt-speed-group {
+  display: inline-flex;
+  align-items: center;
+  background: #FFF5F7;
+  border: 1px solid #EBCBD7;
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.lt-speed-btn {
+  border: none;
+  background: transparent;
+  color: #590D2B;
+  font-weight: 800;
+  font-size: 0.75rem;
+  padding: 5px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.lt-speed-btn.active {
+  background: #710D37;
+  color: #FFFFFF;
+}
+
+.lt-progress-strip {
+  padding: 0 16px 12px;
+  background: #FFFFFF;
+}
+
+.lt-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #806775;
+  margin-bottom: 5px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.lt-progress-meta strong { color: #590D2B; }
+
+.lt-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: #FCEBF0;
+  overflow: hidden;
+  border: 1px solid #F2DCE4;
+}
+
+.lt-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #590D2B 0%, #A52255 100%);
+  border-radius: 9999px;
+  transition: width 0.08s linear;
+}
+
+/* Right Compact Telemetry Panel */
+.live-info-panel {
+  background: #FFFFFF;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.live-panel-heading {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #590D2B;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #F2DCE4;
+}
+
+.lt-metric-hero {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.lt-hero-box {
+  background: #FFF5F7;
+  border: 1px solid #EBCBD7;
+  border-radius: 10px;
+  padding: 7px 4px;
+  text-align: center;
+}
+
+.lt-hero-val {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #590D2B;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-hero-lbl {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #806775;
+}
+
+/* Battery Visual Meter */
+.lt-battery-box {
+  background: #FFF5F7;
+  border: 1px solid #EBCBD7;
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+
+.lt-battery-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #351523;
+  margin-bottom: 5px;
+}
+
+.lt-battery-track {
+  height: 9px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 1px solid #EBCBD7;
+  overflow: hidden;
+}
+
+.lt-battery-fill {
+  height: 100%;
+  width: 100%;
+  background: #16845B;
+  transition: width 0.2s linear, background-color 0.2s ease;
+}
+
+.lt-battery-fill.is-low { background: #D58A27; }
+.lt-battery-fill.is-critical { background: #C43E54; }
+
+.lt-battery-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.69rem;
+  color: #806775;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+/* Telemetry Key-Value List */
+.lt-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lt-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.76rem;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed #F2DCE4;
+}
+
+.lt-info-row:last-child { border-bottom: none; padding-bottom: 0; }
+.lt-info-key { color: #806775; font-weight: 600; white-space: nowrap; }
+.lt-info-val {
+  color: #351523;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#lt-info-route-meta { font-size: 0.71rem; line-height: 1.3; }
+.lt-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.72rem; }
+
+/* Lower Cockpit Sub-grid: Waypoints | Weather & Safety | Alerts */
+.lt-subgrid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 14px;
+  padding: 16px 20px;
+  background: #FFFFFF;
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 1080px) {
+  .lt-subgrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lt-subpanel {
+  border: 1px solid #EBCBD7;
+  border-radius: 14px;
+  background: #FFF5F7;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lt-subpanel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #590D2B;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #F2DCE4;
+}
+
+.lt-waypoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.lt-wp-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #FFFFFF;
+  border: 1.5px solid #EBCBD7;
+  border-radius: 10px;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: left;
+  width: 100%;
+}
+
+.lt-wp-item:hover { border-color: #861B49; background: #FCEBF0; }
+.lt-wp-item.is-done { border-color: #16845B; background: #E6F5EE; }
+.lt-wp-item.is-current { border-color: #710D37; background: #FCEBF0; box-shadow: 0 0 0 2px rgba(113, 13, 55, 0.14); }
+
+.lt-wp-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lt-wp-code {
+  min-width: 30px;
+  height: 24px;
+  border-radius: 6px;
+  background: #590D2B;
+  color: #FFFFFF;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lt-wp-item.is-done .lt-wp-code { background: #16845B; }
+
+.lt-wp-coords {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: #351523;
+}
+
+.lt-wp-sub {
+  font-size: 0.67rem;
+  color: #806775;
+}
+
+.lt-wp-status {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: #FCEBF0;
+  color: #710D37;
+  white-space: nowrap;
+}
+
+.lt-wp-item.is-done .lt-wp-status { background: #16845B; color: #FFFFFF; }
+.lt-wp-item.is-current .lt-wp-status { background: #710D37; color: #FFFFFF; }
+
+/* Safety & Weather Status */
+.lt-safety-pill {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  text-transform: uppercase;
+}
+.lt-safety-pill.safe { background: #E6F5EE; color: #0F5132; border: 1px solid #16845B; }
+.lt-safety-pill.caution { background: #FEF5E7; color: #7C4A03; border: 1px solid #D58A27; }
+.lt-safety-pill.hazard { background: #FCEBF0; color: #710D37; border: 1px solid #C43E54; }
+
+.lt-alert-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.lt-alert-item {
+  background: #FFFFFF;
+  border-left: 3.5px solid #861B49;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 0.74rem;
+  color: #351523;
+  box-shadow: 0 1px 4px rgba(89, 13, 43, 0.06);
+}
+.lt-alert-item.is-warning { border-left-color: #D58A27; background: #FEF5E7; }
+.lt-alert-item.is-danger { border-left-color: #C43E54; background: #FCEBF0; }
+.lt-alert-item.is-ok { border-left-color: #16845B; background: #E6F5EE; }
+
+.lt-alert-tag {
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-right: 5px;
+  color: #710D37;
+}
+
+/* 10-Stage Flight Progress Timeline */
+.lt-timeline-wrap {
+  padding: 14px 20px 18px;
+  background: #FFF5F7;
+  border-top: 1px solid var(--color-border);
+}
+
+.lt-timeline-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lt-timeline-title {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #590D2B;
+}
+
+.lt-timeline-note {
+  font-size: 0.71rem;
+  color: #806775;
+  font-weight: 600;
+}
+
+.lt-timeline {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 1200px) {
+  .lt-timeline {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .lt-timeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lt-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1.5px solid #EBCBD7;
+  transition: all 0.2s ease;
+}
+
+.lt-stage-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #FCEBF0;
+  color: #806775;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.lt-stage-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #806775;
+  line-height: 1.18;
+}
+
+.lt-stage.is-done { border-color: #16845B; background: #E6F5EE; }
+.lt-stage.is-done .lt-stage-num { background: #16845B; color: #FFFFFF; }
+.lt-stage.is-done .lt-stage-label { color: #0F5132; }
+
+.lt-stage.is-current {
+  border-color: #710D37;
+  background: linear-gradient(135deg, #590D2B 0%, #861B49 100%);
+  box-shadow: 0 4px 12px rgba(89, 13, 43, 0.22);
+}
+.lt-stage.is-current .lt-stage-num { background: #FFFFFF; color: #590D2B; }
+.lt-stage.is-current .lt-stage-label { color: #FFFFFF; }
+
+tr.lt-row-selected {
+  background-color: #FCEBF0 !important;
+}
+
+/* Polished KPI metric cards below the simulator */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 960px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stat-card {
+  background: #FFFFFF;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 3px 10px rgba(89, 13, 43, 0.06);
+}
+
+.stat-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.stat-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #590D2B;
+  line-height: 1.1;
+}
+
+.stat-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #806775;
+}

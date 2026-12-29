@@ -47,6 +47,10 @@ instance/
 *.sqlite3
 *.db
 
+# Local CSV development storage & backups (preserve tracked data/experiments/)
+data/csv/
+backups/
+
 # Unit test / coverage reports
 htmlcov/
 .tox/

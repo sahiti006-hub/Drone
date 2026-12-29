@@ -261,7 +261,7 @@ def test_production_environment_validation_accepts_valid_configuration(monkeypat
     from app.config import ProductionConfig
 
     monkeypatch.setenv("SECRET_KEY", "valid-high-entropy-production-key-987654321012345")
-    monkeypatch.setenv("DATABASE_URL", "sqlite:///instance/prod_demo.db")
+    monkeypatch.setenv("DATABASE_URL", "mysql+pymysql://drone_user:example-pass@db.example.com:3306/dronedb")
 
     prod_cfg = ProductionConfig()
     assert prod_cfg.DEBUG is False

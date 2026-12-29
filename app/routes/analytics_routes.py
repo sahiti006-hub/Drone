@@ -25,7 +25,7 @@ analytics_bp = Blueprint("analytics", __name__, url_prefix="/analytics")
 @analytics_bp.route("")
 @analytics_bp.route("/")
 @login_required
-@role_required(UserRole.ADMIN, UserRole.OPERATOR)
+@role_required(UserRole.ADMIN, UserRole.OPERATOR, "DEVELOPER")
 def index():
     """Route optimization and algorithmic benchmarking analytics dashboard."""
     user = AuthService.get_current_user()
@@ -77,12 +77,39 @@ def delivery_monitor():
 
     metrics = AnalyticsService.get_dashboard_metrics(user)
 
+    # Determine initial selected delivery for the Live Tracking Map Studio
+    requested_id_raw = request.args.get("delivery_id") or request.args.get("request_id")
+    initial_delivery_id = None
+    if requested_id_raw and str(requested_id_raw).isdigit():
+        candidate_id = int(requested_id_raw)
+        if any(d["id"] == candidate_id for d in deliveries):
+            initial_delivery_id = candidate_id
+
+    if initial_delivery_id is None:
+        # Prefer newest delivery with both drone assignment and valid multi-waypoint route
+        for d in deliveries:
+            if d.get("assignment_id") and d.get("has_valid_route"):
+                initial_delivery_id = d["id"]
+                break
+    if initial_delivery_id is None and deliveries:
+        initial_delivery_id = deliveries[0]["id"]
+
+    initial_tracking = None
+    if initial_delivery_id is not None:
+        try:
+            initial_tracking = AnalyticsService.get_live_tracking_payload(user, initial_delivery_id)
+        except (LookupError, PermissionError):
+            initial_tracking = None
+
     return render_template(
         "analytics/delivery_monitor.html",
         current_user=user,
         user=user,
+        is_developer=(user.role == "DEVELOPER"),
         deliveries=deliveries,
         metrics=metrics,
+        initial_delivery_id=initial_delivery_id,
+        initial_tracking=initial_tracking,
         filters={
             "status": status_filter,
             "priority": priority_filter,
@@ -94,6 +121,20 @@ def delivery_monitor():
         priorities=[p.value for p in RequestPriority],
         statuses=[s.value for s in RequestStatus],
     )
+
+
+@analytics_bp.route("/api/deliveries/<int:request_id>/tracking", methods=["GET"])
+@login_required
+def api_delivery_tracking(request_id: int):
+    """Read-only JSON API returning real saved route waypoints, drone, and delivery info for live simulation."""
+    user = AuthService.get_current_user()
+    try:
+        payload = AnalyticsService.get_live_tracking_payload(user, request_id)
+        return jsonify({"success": True, "tracking": payload}), 200
+    except LookupError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 404
+    except PermissionError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 403
 
 
 @analytics_bp.route("/export/deliveries.csv")

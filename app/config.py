@@ -1,6 +1,7 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 # Base directory of the project
@@ -13,7 +14,8 @@ load_dotenv(BASE_DIR / ".env")
 def resolve_database_uri() -> str:
     """Resolve and normalize the SQLAlchemy database URI across local, Docker, and Vercel environments."""
     raw_url = os.getenv("DATABASE_URL", "").strip()
-    env = os.getenv("FLASK_ENV", "development").lower()
+    default_env = "production" if os.getenv("VERCEL") == "1" else "development"
+    env = os.getenv("FLASK_ENV", default_env).lower()
 
     if raw_url:
         # Standard cloud database providers (Aiven, TiDB, PlanetScale, Railway, Supabase) often provide mysql://
@@ -87,7 +89,9 @@ class Config:
     WTF_CSRF_ENABLED = True
     WTF_CSRF_TIME_LIMIT = 3600  # 1 hour validity
 
-    # Database Configuration
+    # Database & Storage Backend Configuration
+    STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "sqlalchemy").strip().lower()
+    CSV_STORAGE_DIR = os.getenv("CSV_STORAGE_DIR", str((BASE_DIR / "data" / "csv").resolve()))
     SQLALCHEMY_DATABASE_URI = resolve_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = resolve_engine_options(SQLALCHEMY_DATABASE_URI)
@@ -129,6 +133,18 @@ def validate_production_environment(config):
     """
     errors = []
 
+    # 0. Storage backend check: CSV storage is STRICTLY prohibited in production and on Vercel
+    storage_backend = os.getenv("STORAGE_BACKEND", getattr(config, "STORAGE_BACKEND", "sqlalchemy")).strip().lower()
+    if storage_backend == "csv":
+        errors.append(
+            "STORAGE_BACKEND=csv is prohibited in production and on Vercel serverless deployments. "
+            "Use an externally hosted persistent MySQL or PostgreSQL database (STORAGE_BACKEND=sqlalchemy)."
+        )
+    elif storage_backend not in ("sqlalchemy", ""):
+        errors.append(
+            f"Unsupported STORAGE_BACKEND '{storage_backend}'. Expected 'sqlalchemy' in production."
+        )
+
     # 1. SECRET_KEY validation
     secret_key = os.getenv("SECRET_KEY", "")
     insecure_defaults = [
@@ -167,16 +183,29 @@ def validate_production_environment(config):
                     "(To permit SQLite in production for standalone demonstrations, set ALLOW_SQLITE_IN_PRODUCTION=1)."
                 )
 
-    # Prevent accidental SQLite fallback when DATABASE_URL was not explicitly provided
-    if not raw_db_url and db_uri.startswith("sqlite://") and os.getenv("ALLOW_SQLITE_IN_PRODUCTION") != "1":
-        errors.append(
-            "Accidental SQLite database detected in production. An externally hosted persistent database is required. "
-            "(To explicitly allow SQLite for local staging only, set ALLOW_SQLITE_IN_PRODUCTION=1)."
-        )
+    # Prevent SQLite usage in production / Vercel serverless deployments
+    is_vercel = os.getenv("VERCEL") == "1"
+    is_sqlite = bool(db_uri) and db_uri.lower().startswith(("sqlite://", "sqlite+"))
+    if is_sqlite and (is_vercel or os.getenv("ALLOW_SQLITE_IN_PRODUCTION") != "1"):
+        if is_vercel:
+            errors.append(
+                "SQLite database URLs are prohibited on Vercel serverless deployments. "
+                "Configure an externally hosted persistent MySQL or PostgreSQL DATABASE_URL."
+            )
+        else:
+            errors.append(
+                "Accidental SQLite database detected in production. An externally hosted persistent database is required. "
+                "(To explicitly allow SQLite for local staging only, set ALLOW_SQLITE_IN_PRODUCTION=1)."
+            )
 
-    # 3. Serverless Localhost Check
-    if os.getenv("VERCEL") == "1":
-        if "127.0.0.1" in db_uri or "localhost" in db_uri:
+    # 3. Serverless Localhost / Loopback Check
+    if is_vercel and db_uri and not is_sqlite:
+        try:
+            parsed_host = (urlparse(db_uri).hostname or "").lower()
+        except ValueError:
+            parsed_host = ""
+            errors.append("DATABASE_URL is malformed and could not be parsed safely.")
+        if parsed_host in ("127.0.0.1", "localhost", "::1", "0.0.0.0"):
             errors.append(
                 "DATABASE_URL points to localhost/127.0.0.1 in a Vercel serverless environment. "
                 "A cloud-hosted database (TiDB Cloud, Aiven, Railway, Supabase) must be configured."

@@ -9,6 +9,7 @@ import csv
 import io
 import math
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -159,6 +160,319 @@ class AnalyticsService:
             "delivery_success_pct": delivery_success_pct,
         }
 
+    @staticmethod
+    def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """Compute great-circle distance between two coordinates in kilometres."""
+        earth_radius_km = 6371.0
+        phi1 = math.radians(lat1)
+        phi2 = math.radians(lat2)
+        dphi = math.radians(lat2 - lat1)
+        dlambda = math.radians(lon2 - lon1)
+        a = (
+            math.sin(dphi / 2.0) ** 2
+            + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2.0) ** 2
+        )
+        return 2.0 * earth_radius_km * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+    @classmethod
+    def _select_best_route_for_request(
+        cls,
+        request_id: int,
+        assignment: Optional[DroneAssignment] = None,
+    ) -> Optional[Route]:
+        """Select the assigned route first, then best feasible route, else any route with waypoints."""
+        if assignment and assignment.route_id:
+            assigned_route = db.session.get(Route, assignment.route_id)
+            if assigned_route:
+                return assigned_route
+
+        feasible_route = (
+            Route.query
+            .filter_by(delivery_request_id=request_id, feasibility_status=FeasibilityStatus.FEASIBLE.value)
+            .order_by(Route.route_score.asc().nullslast())
+            .first()
+        )
+        if feasible_route:
+            return feasible_route
+
+        return (
+            Route.query
+            .filter_by(delivery_request_id=request_id)
+            .order_by(Route.id.desc())
+            .first()
+        )
+
+    @classmethod
+    def _compute_route_waypoints_and_distance(cls, route: Optional[Route]) -> tuple[List[Dict[str, Any]], float]:
+        """Return ordered waypoint dicts and authoritative Haversine path length in km."""
+        if not route:
+            return [], 0.0
+
+        wps = (
+            RouteWaypoint.query
+            .filter_by(route_id=route.id)
+            .order_by(RouteWaypoint.sequence_number.asc())
+            .all()
+        )
+        waypoints_data: List[Dict[str, Any]] = []
+        total_km = 0.0
+        for idx, wp in enumerate(wps):
+            lat = float(wp.latitude)
+            lon = float(wp.longitude)
+            alt = float(wp.altitude_m) if wp.altitude_m is not None else 50.0
+            waypoints_data.append({
+                "sequence_number": int(wp.sequence_number),
+                "latitude": lat,
+                "longitude": lon,
+                "altitude_m": alt,
+            })
+            if idx > 0:
+                prev = waypoints_data[idx - 1]
+                total_km += cls._haversine_km(prev["latitude"], prev["longitude"], lat, lon)
+        return waypoints_data, round(total_km, 3)
+
+    @classmethod
+    def get_live_tracking_payload(cls, user: User, request_id: int) -> Dict[str, Any]:
+        """Build a strictly read-only tracking payload for live client-side flight simulation.
+
+        Raises:
+            LookupError: When the delivery request does not exist.
+            PermissionError: When a REQUESTER tries to view another user's delivery.
+        """
+        req = db.session.get(DeliveryRequest, request_id)
+        if not req:
+            raise LookupError(f"Delivery request #{request_id} not found.")
+
+        if user.role == UserRole.REQUESTER.value and req.requester_id != user.id:
+            raise PermissionError("You do not have permission to track this delivery.")
+
+        assignment = (
+            DroneAssignment.query
+            .filter_by(delivery_request_id=req.id)
+            .order_by(DroneAssignment.id.desc())
+            .first()
+        )
+        drone = db.session.get(Drone, assignment.drone_id) if (assignment and assignment.drone_id) else None
+        route = cls._select_best_route_for_request(req.id, assignment=assignment)
+        waypoints, path_distance_km = cls._compute_route_waypoints_and_distance(route)
+
+        active_sim = None
+        if assignment:
+            active_sim = (
+                SimulationRun.query
+                .filter_by(assignment_id=assignment.id)
+                .order_by(SimulationRun.id.desc())
+                .first()
+            )
+
+        # Resolve operator label honestly without inventing fake names
+        operator_name = "Operations Control"
+        if getattr(req, "pickup_contact_name", None) and assignment:
+            operator_name = "Assigned Dispatch Operator"
+        if not assignment:
+            operator_name = "Unassigned"
+
+        # Determine trackability without silently inventing straight lines
+        has_valid_route = len(waypoints) >= 2 and path_distance_km > 0.001
+        if not assignment and not has_valid_route:
+            trackable_status = "NO_ASSIGNMENT_OR_ROUTE"
+            trackable_message = "No drone assignment or valid saved route waypoints exist for this delivery."
+        elif not assignment:
+            trackable_status = "NO_ASSIGNMENT"
+            trackable_message = "No drone is assigned to this delivery yet. Route preview is shown using saved waypoints."
+        elif not route:
+            trackable_status = "NO_ROUTE"
+            trackable_message = "No saved flight route was found for this delivery."
+        elif not has_valid_route:
+            trackable_status = "INVALID_ROUTE"
+            trackable_message = "Saved route does not contain at least 2 distinct waypoints for simulation."
+        else:
+            trackable_status = "READY"
+            trackable_message = "Ready for live flight simulation along saved route waypoints."
+
+        cruise_speed_kmh = float(drone.cruise_speed_kmh) if (drone and drone.cruise_speed_kmh) else 60.0
+        est_duration_min = round((path_distance_km / cruise_speed_kmh) * 60.0, 2) if (has_valid_route and cruise_speed_kmh > 0) else 0.0
+
+        pickup_lat = float(req.pickup_latitude)
+        pickup_lon = float(req.pickup_longitude)
+        dest_lat = float(req.destination_latitude)
+        dest_lon = float(req.destination_longitude)
+
+        pickup_label = (
+            getattr(req, "pickup_contact_name", None)
+            or f"{pickup_lat:.5f}, {pickup_lon:.5f}"
+        )
+        dest_label = (
+            getattr(req, "delivery_contact_name", None)
+            or f"{dest_lat:.5f}, {dest_lon:.5f}"
+        )
+
+        # Reuse existing WeatherService / WeatherSnapshot without inventing live observations
+        from app.models.weather_snapshot import WeatherSnapshot, WeatherDataSource
+        from app.models.weather_intelligence import WeatherAlert
+        from app.services.weather_service import WeatherService
+
+        snap = (
+            WeatherSnapshot.query
+            .filter_by(delivery_request_id=req.id)
+            .order_by(WeatherSnapshot.captured_at.desc())
+            .first()
+        )
+        from app.models.drone_booking import DroneBooking
+
+        booking_row = (
+            DroneBooking.query
+            .filter_by(delivery_request_id=req.id)
+            .order_by(DroneBooking.id.desc())
+            .first()
+        )
+        alerts_rows = []
+        if active_sim:
+            alerts_rows.extend(
+                WeatherAlert.query
+                .filter_by(simulation_run_id=active_sim.id)
+                .order_by(WeatherAlert.id.desc())
+                .limit(5)
+                .all()
+            )
+        if booking_row:
+            alerts_rows.extend(
+                WeatherAlert.query
+                .filter_by(booking_id=booking_row.id)
+                .order_by(WeatherAlert.id.desc())
+                .limit(5)
+                .all()
+            )
+        if snap:
+            wind_mps = float(snap.wind_speed)
+            precip_mmh = float(snap.precipitation)
+            vis_km = float(snap.visibility)
+            is_sim_weather = (snap.simulated_or_live == WeatherDataSource.SIMULATED.value)
+            weather_info = {
+                "has_saved_snapshot": True,
+                "is_simulated": is_sim_weather,
+                "source_label": "Saved Snapshot (SIMULATED)" if is_sim_weather else "Saved Snapshot (LIVE)",
+                "wind_speed_mps": round(wind_mps, 2),
+                "wind_speed_kmh": round(wind_mps * 3.6, 1),
+                "wind_direction": None,
+                "precipitation_mmh": round(precip_mmh, 2),
+                "visibility_km": round(vis_km, 2),
+                "summary": snap.weather_summary,
+                "captured_at": snap.captured_at.strftime("%Y-%m-%d %H:%M UTC") if snap.captured_at else None,
+            }
+        else:
+            weather_info = {
+                "has_saved_snapshot": False,
+                "is_simulated": True,
+                "source_label": "No Live Observation (Sim Baseline)",
+                "wind_speed_mps": 3.0,
+                "wind_speed_kmh": 10.8,
+                "wind_direction": None,
+                "precipitation_mmh": 0.0,
+                "visibility_km": 10.0,
+                "summary": "No weather snapshot stored for this delivery; using standard simulation baseline.",
+                "captured_at": None,
+            }
+
+        max_wind = WeatherService.DEFAULT_MAX_WIND_SPEED_MPS
+        min_vis = WeatherService.DEFAULT_MIN_VISIBILITY_KM
+        max_precip = WeatherService.DEFAULT_MAX_PRECIPITATION_MMH
+        if (
+            weather_info["wind_speed_mps"] > max_wind
+            or weather_info["visibility_km"] < min_vis
+            or weather_info["precipitation_mmh"] > max_precip
+        ):
+            weather_safety = "HAZARD"
+        elif (
+            weather_info["wind_speed_mps"] > max_wind * 0.7
+            or weather_info["visibility_km"] < min_vis * 1.5
+            or weather_info["precipitation_mmh"] > max_precip * 0.5
+        ):
+            weather_safety = "CAUTION"
+        else:
+            weather_safety = "SAFE"
+
+        weather_info.update({
+            "max_wind_threshold_mps": max_wind,
+            "min_visibility_km": min_vis,
+            "max_precipitation_mmh": max_precip,
+            "safety_status": weather_safety,
+            "alerts": [
+                {
+                    "severity": a.alert_level,
+                    "message": a.warning_description,
+                }
+                for a in alerts_rows[:5]
+            ],
+        })
+
+        return {
+            "read_only_simulation": True,
+            "is_developer": (user.role == "DEVELOPER"),
+            "delivery": {
+                "id": req.id,
+                "reference": req.request_reference or f"REQ-{req.id}",
+                "status": req.status,
+                "priority": req.priority,
+                "emergency_type": req.emergency_type,
+                "cargo_category": getattr(req, "custom_item_name", None) or req.emergency_type,
+                "payload_weight_kg": float(req.payload_weight_kg),
+                "direction": getattr(req, "delivery_direction", "SEND") or "SEND",
+                "requester_name": req.requester.full_name if req.requester else "Unknown",
+                "description": req.description or "No description provided",
+                "created_at": req.created_at.strftime("%Y-%m-%d %H:%M UTC") if req.created_at else "-",
+                "pickup": {
+                    "label": pickup_label,
+                    "latitude": pickup_lat,
+                    "longitude": pickup_lon,
+                },
+                "destination": {
+                    "label": dest_label,
+                    "latitude": dest_lat,
+                    "longitude": dest_lon,
+                },
+            },
+            "assignment": {
+                "id": assignment.id,
+                "status": assignment.status,
+                "operator_name": operator_name,
+                "assigned_at": assignment.assigned_at.strftime("%Y-%m-%d %H:%M UTC") if assignment.assigned_at else None,
+            } if assignment else None,
+            "drone": {
+                "id": drone.id,
+                "drone_code": drone.drone_code,
+                "model_name": drone.model_name,
+                "cruise_speed_kmh": cruise_speed_kmh,
+                "maximum_payload_kg": float(drone.maximum_payload_kg),
+                "battery_capacity_wh": float(drone.battery_capacity_wh),
+                "current_battery_wh": float(drone.current_battery_wh),
+                "battery_percentage": drone.battery_percentage,
+                "status": drone.status,
+            } if drone else None,
+            "route": {
+                "id": route.id,
+                "algorithm_name": route.algorithm_name,
+                "feasibility_status": route.feasibility_status,
+                "stored_distance_km": float(route.estimated_distance_km),
+                "route_distance_km": path_distance_km,
+                "estimated_duration_min": est_duration_min,
+                "estimated_energy_wh": float(route.estimated_energy_wh),
+                "waypoint_count": len(waypoints),
+                "waypoints": waypoints,
+            } if route else None,
+            "simulation_record": {
+                "id": active_sim.id,
+                "status": active_sim.status,
+                "progress_percent": float(active_sim.current_progress_percent or 0.0),
+            } if active_sim else None,
+            "has_valid_route": has_valid_route,
+            "can_simulate": has_valid_route and bool(drone),
+            "trackable_status": trackable_status,
+            "trackable_message": trackable_message,
+            "effective_speed_kmh": cruise_speed_kmh,
+            "weather": weather_info,
+        }
+
     @classmethod
     def get_delivery_monitoring_data(
         cls,
@@ -228,13 +542,10 @@ class AnalyticsService:
                 .first()
             )
 
-            # Selected or best feasible route
-            selected_route = (
-                Route.query
-                .filter_by(delivery_request_id=req.id, feasibility_status=FeasibilityStatus.FEASIBLE.value)
-                .order_by(Route.route_score.asc().nullslast())
-                .first()
-            )
+            # Selected or best feasible route (prefer assignment's exact route)
+            selected_route = cls._select_best_route_for_request(req.id, assignment=latest_assignment)
+            waypoints_list, path_distance_km = cls._compute_route_waypoints_and_distance(selected_route)
+            has_valid_route = len(waypoints_list) >= 2 and path_distance_km > 0.001
 
             # Active simulation run
             active_sim = None
@@ -246,8 +557,13 @@ class AnalyticsService:
                     .first()
                 )
 
+            effective_dist = path_distance_km if path_distance_km > 0 else (
+                float(selected_route.estimated_distance_km) if selected_route else None
+            )
+
             record = {
                 "id": req.id,
+                "request_reference": req.request_reference or f"REQ-{req.id}",
                 "requester_id": req.requester_id,
                 "requester_name": req.requester.full_name if req.requester else "Unknown",
                 "emergency_type": req.emergency_type,
@@ -260,9 +576,12 @@ class AnalyticsService:
                 "assignment_status": latest_assignment.status if latest_assignment else "UNASSIGNED",
                 "drone_code": latest_assignment.drone.drone_code if latest_assignment and latest_assignment.drone else None,
                 "drone_model": latest_assignment.drone.model_name if latest_assignment and latest_assignment.drone else None,
-                "estimated_distance_km": float(selected_route.estimated_distance_km) if selected_route else None,
+                "cruise_speed_kmh": float(latest_assignment.drone.cruise_speed_kmh) if latest_assignment and latest_assignment.drone else None,
+                "estimated_distance_km": round(effective_dist, 3) if effective_dist is not None else None,
                 "estimated_duration_min": float(selected_route.estimated_duration_minutes) if selected_route else None,
                 "estimated_energy_wh": float(selected_route.estimated_energy_wh) if selected_route else None,
+                "waypoint_count": len(waypoints_list),
+                "has_valid_route": has_valid_route,
                 "simulation_id": active_sim.id if active_sim else None,
                 "simulation_status": active_sim.status if active_sim else None,
                 "progress_percent": active_sim.current_progress_percent if active_sim else 0.0,

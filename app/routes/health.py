@@ -69,8 +69,12 @@ def db_health_check():
         from app.models.user import User
 
         engine = db.engine
-        diag["engine_dialect"] = engine.dialect.name
-        diag["database_name"] = engine.url.database or "in-memory"
+        if current_app.config.get("STORAGE_BACKEND") == "csv":
+            diag["engine_dialect"] = "csv"
+            diag["database_name"] = "local-csv-store"
+        else:
+            diag["engine_dialect"] = engine.dialect.name
+            diag["database_name"] = engine.url.database or "in-memory"
 
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
