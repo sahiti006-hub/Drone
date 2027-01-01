@@ -100,8 +100,8 @@ def create_app(config_name=None):
         from app.config import validate_production_environment, resolve_database_uri, resolve_engine_options
         validate_production_environment(config_class)
     flask_app.config.from_object(config_class)
-    if config_name == "development" and os.getenv("PUBLIC_DEMO_MODE") is not None:
-        flask_app.config["PUBLIC_DEMO_MODE"] = os.getenv("PUBLIC_DEMO_MODE", "1").strip().lower() in ("1", "true", "yes")
+    if config_name != "testing" and os.getenv("PUBLIC_DEMO_MODE") is not None:
+        flask_app.config["PUBLIC_DEMO_MODE"] = os.getenv("PUBLIC_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes", "on")
     flask_app.config["STORAGE_BACKEND"] = storage_backend if config_name != "testing" else flask_app.config.get("STORAGE_BACKEND", "sqlalchemy")
 
     if config_name == "production":

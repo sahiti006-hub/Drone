@@ -154,3 +154,104 @@ def test_booking_and_payment_validations_still_enforced_in_demo_mode(demo_client
     with demo_app.app_context():
         assert DroneBooking.query.count() == 0
         assert PaymentTransaction.query.count() == 0
+
+
+def test_production_vercel_reads_public_demo_mode_env(monkeypatch):
+    """Under ProductionConfig + VERCEL=1, PUBLIC_DEMO_MODE=1 enables demo mode at startup while keeping prod guards."""
+    monkeypatch.setenv("FLASK_ENV", "production")
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("STORAGE_BACKEND", "sqlalchemy")
+    monkeypatch.setenv("SECRET_KEY", "a" * 40)
+    monkeypatch.setenv("DATABASE_URL", "mysql+pymysql://demo_user:placeholder@db.example.invalid:3306/dronedispatch")
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "1")
+
+    prod_app = create_app("production")
+    prod_app.config["WTF_CSRF_ENABLED"] = False
+    assert prod_app.config["PUBLIC_DEMO_MODE"] is True
+
+    client = prod_app.test_client()
+    # Non-HTML root payload must not advertise /login in demo mode
+    root_json = client.get("/", headers={"Accept": "application/json"})
+    assert root_json.status_code == 200
+    assert "login" not in root_json.get_json()
+
+    # Auth endpoints redirect to /dashboard instead of rendering login screens
+    for method, path in (
+        ("GET", "/login"),
+        ("POST", "/login"),
+        ("GET", "/login/dev"),
+        ("POST", "/login/dev"),
+        ("GET", "/logout"),
+        ("POST", "/logout"),
+    ):
+        resp = client.open(path, method=method, follow_redirects=False)
+        assert resp.status_code in (301, 302), f"{method} {path} returned {resp.status_code}"
+        assert "/dashboard" in resp.headers["Location"]
+
+    # Production restriction: emergency dev simulation console remains strictly blocked on Vercel even in demo mode
+    from app.services.emergency_safety_service import EmergencySafetyService
+    with pytest.raises(PermissionError):
+        EmergencySafetyService.set_sim_scenario("strong_wind")
+
+
+def test_production_vercel_preserves_normal_auth_when_demo_mode_disabled(monkeypatch):
+    """When PUBLIC_DEMO_MODE=0 under ProductionConfig + VERCEL=1, normal authentication remains active."""
+    monkeypatch.setenv("FLASK_ENV", "production")
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("STORAGE_BACKEND", "sqlalchemy")
+    monkeypatch.setenv("SECRET_KEY", "a" * 40)
+    monkeypatch.setenv("DATABASE_URL", "mysql+pymysql://demo_user:placeholder@db.example.invalid:3306/dronedispatch")
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "0")
+
+    prod_app = create_app("production")
+    assert prod_app.config["PUBLIC_DEMO_MODE"] is False
+
+    client = prod_app.test_client()
+    root_html = client.get("/", headers={"Accept": "text/html"}, follow_redirects=False)
+    assert root_html.status_code in (301, 302)
+    assert "/login" in root_html.headers["Location"]
+
+    login_html = client.get("/login")
+    assert login_html.status_code == 200
+    assert b"Sign In" in login_html.data
+
+
+def test_production_demo_mode_renders_dashboard_without_auth_ui(monkeypatch, tmp_path):
+    """Full HTML render under ProductionConfig with PUBLIC_DEMO_MODE=1 shows demo banner and no Sign In / Sign Out."""
+    sqlite_path = tmp_path / "prod_demo.db"
+    monkeypatch.setenv("FLASK_ENV", "production")
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.setenv("STORAGE_BACKEND", "sqlalchemy")
+    monkeypatch.setenv("ALLOW_SQLITE_IN_PRODUCTION", "1")
+    monkeypatch.setenv("SECRET_KEY", "b" * 40)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{sqlite_path}")
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "1")
+
+    prod_app = create_app("production")
+    prod_app.config["WTF_CSRF_ENABLED"] = False
+    assert prod_app.config["PUBLIC_DEMO_MODE"] is True
+
+    with prod_app.app_context():
+        db.create_all()
+        client = prod_app.test_client()
+        resp = client.get("/", headers={"Accept": "text/html"}, follow_redirects=False)
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "PUBLIC DEMONSTRATION" in html
+        assert "DroneDispatch Demo User" in html
+        assert "Sign In" not in html
+        assert "Sign Out" not in html
+        assert "Development Mode" not in html
+
+        # Admin-only mutation and production emergency sim console remain strictly blocked
+        assert client.post("/analytics/api/deliveries/bulk/execute", json={"action": "process_all"}).status_code == 403
+        assert client.post("/api/emergencies/sim-scenario", json={"scenario_key": "strong_wind"}).status_code == 403
+        db.session.remove()
+
+
+def test_testing_config_remains_isolated_from_public_demo_env(monkeypatch):
+    """TestingConfig stays PUBLIC_DEMO_MODE=False even when PUBLIC_DEMO_MODE=1 is set in env."""
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "1")
+    t_app = create_app("testing")
+    assert t_app.config["PUBLIC_DEMO_MODE"] is False
+

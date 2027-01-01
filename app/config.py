@@ -104,7 +104,7 @@ class Config:
     PROXY_FIX_PREFIX = int(os.getenv("PROXY_FIX_PREFIX", "1"))
 
     # Simulation & Public Demo Defaults
-    PUBLIC_DEMO_MODE = os.getenv("PUBLIC_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes")
+    PUBLIC_DEMO_MODE = os.getenv("PUBLIC_DEMO_MODE", "0").strip().lower() in ("1", "true", "yes", "on")
     SIMULATION_SPEED_MULTIPLIER = float(os.getenv("SIMULATION_SPEED_MULTIPLIER", "1.0"))
     MAX_DRONE_PAYLOAD_KG = float(os.getenv("MAX_DRONE_PAYLOAD_KG", "5.0"))
     DEFAULT_DRONE_BATTERY_MAH = int(os.getenv("DEFAULT_DRONE_BATTERY_MAH", "5000"))
@@ -113,7 +113,7 @@ class Config:
 class DevelopmentConfig(Config):
     """Configuration for local development."""
     DEBUG = True
-    PUBLIC_DEMO_MODE = os.getenv("PUBLIC_DEMO_MODE", "1").strip().lower() in ("1", "true", "yes")
+    PUBLIC_DEMO_MODE = os.getenv("PUBLIC_DEMO_MODE", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 class TestingConfig(Config):
