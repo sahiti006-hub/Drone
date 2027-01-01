@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+
+{% block title %}Payment Checkout - {{ booking.booking_reference }}{% endblock %}
+{% block page_title %}💳 Complete Booking Payment{% endblock %}
+
+{% block extra_head %}
+<style>
+  .pay-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 24px;
+    align-items: start;
+    margin-bottom: 30px;
+  }
+  @media (max-width: 980px) {
+    .pay-layout { grid-template-columns: 1fr; }
+  }
+  .pay-card {
+    background: #FFFFFF;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 18px;
+  }
+  .pay-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--color-soft-blush);
+  }
+  .pay-card-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+  }
+  .pay-sim-banner {
+    background: #FFF3CD;
+    border: 1px solid #E6C365;
+    color: #6E4A00;
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .pay-method-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin: 14px 0 18px;
+  }
+  @media (max-width: 560px) {
+    .pay-method-grid { grid-template-columns: 1fr; }
+  }
+  .pay-method-option {
+    border: 1.5px solid var(--color-border);
+    background: #FFFFFF;
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: all 0.16s ease;
+  }
+  .pay-method-option:hover {
+    border-color: var(--color-rich-berry);
+    background: var(--color-light-pink);
+  }
+  .pay-method-option.selected {
+    border: 2.5px solid var(--color-deep-wine);
+    background: var(--color-soft-blush);
+    box-shadow: 0 3px 12px rgba(89, 13, 43, 0.14);
+  }
+  .pay-breakdown-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  .pay-breakdown-table td {
+    padding: 7px 0;
+    color: var(--color-text-secondary);
+    border-bottom: 1px solid #FCEBF0;
+  }
+  .pay-breakdown-table td:last-child {
+    text-align: right;
+    font-weight: 700;
+    color: var(--color-text-main);
+  }
+  .pay-breakdown-table tr.pay-total-row td {
+    border-top: 2px dashed var(--color-border);
+    border-bottom: none;
+    padding-top: 12px;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+  }
+  .pay-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .pay-meta-tile {
+    background: var(--color-light-pink);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .pay-meta-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-secondary);
+  }
+  .pay-meta-val {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+    margin-top: 2px;
+  }
+  .pay-status-pill {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .pay-status-pending, .pay-status-processing { background: #FEF5E7; color: #9A5F10; border: 1px solid #FDE68A; }
+  .pay-status-paid, .pay-status-success { background: #E6F5EE; color: #16845B; border: 1px solid #C4E8D7; }
+  .pay-status-failed { background: #FCEBF0; color: #C43E54; border: 1px solid #F5C8D7; }
+  .pay-status-cancelled { background: #F3EDF0; color: #806775; border: 1px solid #EBCBD7; }
+  .pay-status-refunded, .pay-status-partially_refunded { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+  <a href="{{ url_for('booking.view_booking', booking_id=booking.id) }}" style="color: var(--color-deep-wine); font-weight: 700; text-decoration: none; font-size: 0.88rem;">
+    &larr; Booking Details ({{ booking.booking_reference }})
+  </a>
+  <div style="display: flex; gap: 8px; align-items: center;">
+    <span class="pay-status-pill pay-status-{{ booking.payment_stage.lower() }}" id="checkoutPaymentBadge">
+      Payment: {{ booking.payment_stage }}
+    </span>
+    <span class="pay-status-pill" style="background: var(--color-soft-blush); color: var(--color-deep-wine); border: 1px solid var(--color-border);">
+      Booking: {{ booking.display_booking_status.replace('_', ' ') }}
+    </span>
+  </div>
+</div>
+
+{% if is_dev_sim %}
+<div class="pay-sim-banner">
+  <span style="font-size: 1.25rem;">🛠️</span>
+  <div>
+    <strong>Local Development Payment Simulator:</strong>
+    No real payment gateway is connected. No real card, UPI, or bank account is charged. All amounts are calculated authoritatively on the backend.
+  </div>
+</div>
+{% endif %}
+
+<div class="pay-layout">
+  <!-- Left Column: Payment Method & Action -->
+  <div>
+    {% if booking.is_paid %}
+    <div class="pay-card" style="border-color: #16845B; background: #F3FBF7;">
+      <div style="font-size: 1.15rem; font-weight: 800; color: #16845B; margin-bottom: 6px;">
+        ✅ Payment Confirmed
+      </div>
+      <p style="margin: 0 0 14px; font-size: 0.88rem; color: #14532D;">
+        Payment successful! Your booking <strong>{{ booking.booking_reference }}</strong> is confirmed and your delivery is ready for tracking.
+        The flight simulation will not start automatically.
+      </p>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="{{ url_for('analytics.delivery_monitor', delivery_id=booking.delivery_request_id) if booking.delivery_request_id else url_for('analytics.delivery_monitor') }}" class="btn btn-primary">
+          📍 Track Your Delivery &rarr;
+        </a>
+        <a href="{{ url_for('booking.view_booking', booking_id=booking.id) }}" class="btn btn-secondary">
+          View Booking Details
+        </a>
+        <a href="{{ url_for('booking.view_invoice', booking_id=booking.id) }}" class="btn btn-outline" target="_blank">
+          🧾 View Invoice
+        </a>
+      </div>
+    </div>
+    {% elif can_pay %}
+    <div class="pay-card">
+      <div class="pay-card-header">
+        <span class="pay-card-title">Select Payment Method</span>
+        <span style="font-size: 0.78rem; color: var(--color-text-secondary); font-weight: 700;">Amount locked on server</span>
+      </div>
+
+      {% if latest_payment and latest_payment.payment_status == 'FAILED' %}
+      <div style="background: #FCEBF0; border: 1.5px solid #C43E54; color: #710D37; border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 14px; font-size: 0.84rem;">
+        <strong>Previous attempt failed:</strong> {{ latest_payment.reason_for_adjustment or 'Gateway declined.' }}
+        Your drone remains reserved — you may safely retry payment below.
+      </div>
+      {% endif %}
+
+      <form action="{{ url_for('api_ext.process_payment_checkout', booking_id=booking.id) }}" method="POST" id="paymentCheckoutForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="payment_method" id="checkoutMethodInput" value="SIMULATED_UPI">
+        <input type="hidden" name="idempotency_key" id="checkoutIdemKey" value="">
+        <input type="hidden" name="simulate_failure" id="checkoutSimFailInput" value="false">
+
+        <div class="pay-method-grid">
+          <div class="pay-method-option selected" data-method="SIMULATED_UPI" onclick="selectCheckoutMethod('SIMULATED_UPI')">
+            <span style="font-size: 1.4rem;">📱</span>
+            <div>
+              <div style="font-weight: 800; color: var(--color-deep-wine); font-size: 0.88rem;">Simulated UPI</div>
+              <div style="font-size: 0.72rem; color: var(--color-text-secondary);">Instant local approval</div>
+            </div>
+          </div>
+          <div class="pay-method-option" data-method="SIMULATED_CARD" onclick="selectCheckoutMethod('SIMULATED_CARD')">
+            <span style="font-size: 1.4rem;">💳</span>
+            <div>
+              <div style="font-weight: 800; color: var(--color-deep-wine); font-size: 0.88rem;">Simulated Card</div>
+              <div style="font-size: 0.72rem; color: var(--color-text-secondary);">Debit / Credit (dev)</div>
+            </div>
+          </div>
+          <div class="pay-method-option" data-method="SIMULATED_NETBANKING" onclick="selectCheckoutMethod('SIMULATED_NETBANKING')">
+            <span style="font-size: 1.4rem;">🏦</span>
+            <div>
+              <div style="font-weight: 800; color: var(--color-deep-wine); font-size: 0.88rem;">Simulated NetBanking</div>
+              <div style="font-size: 0.72rem; color: var(--color-text-secondary);">Hospital / Org transfer</div>
+            </div>
+          </div>
+          <div class="pay-method-option" data-method="SIMULATED_WALLET" onclick="selectCheckoutMethod('SIMULATED_WALLET')">
+            <span style="font-size: 1.4rem;">👛</span>
+            <div>
+              <div style="font-weight: 800; color: var(--color-deep-wine); font-size: 0.88rem;">Simulated Wallet</div>
+              <div style="font-size: 0.72rem; color: var(--color-text-secondary);">DroneDispatch balance</div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" id="btnPayNow" class="btn btn-primary" style="width: 100%; padding: 15px; font-size: 1rem; font-weight: 800;">
+          🔒 Pay ₹{{ "%.2f"|format(booking.final_price) }} (Simulated) &rarr;
+        </button>
+
+        {% if is_dev_sim %}
+        <button type="submit" id="btnSimPayFail" class="btn btn-outline" style="width: 100%; margin-top: 10px; padding: 10px; font-size: 0.82rem; color: #C43E54; border-color: #F5C8D7;"
+                onclick="document.getElementById('checkoutSimFailInput').value='true';">
+          🧪 Simulate Payment Failure (Dev Testing Only)
+        </button>
+        {% endif %}
+      </form>
+
+      <form action="{{ url_for('booking.cancel_booking', booking_id=booking.id) }}" method="POST" style="margin-top: 12px;"
+            onsubmit="return confirm('Cancel this unpaid booking and release the reserved drone?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="reason" value="Cancelled on payment checkout page.">
+        <button type="submit" class="btn btn-secondary" style="width: 100%; font-size: 0.84rem;">
+          Cancel Booking &amp; Release Drone
+        </button>
+      </form>
+    </div>
+    {% else %}
+    <div class="pay-card" id="paymentBlockedCard" style="border: 2px solid #C43E54; background: #FCEBF0;">
+      <div style="font-size: 1.08rem; font-weight: 800; color: #590D2B; margin-bottom: 6px;">
+        ⛔ PAYMENT UNAVAILABLE &mdash; NO VALID DRONE RESERVATION
+      </div>
+      <p style="font-size: 0.88rem; color: #351523; margin: 0 0 14px; line-height: 1.45;">
+        {{ payment_block_reason or 'This booking does not hold a valid, active drone reservation or pending payment transaction.' }}
+      </p>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="{{ url_for('booking.new_booking') }}" class="btn btn-primary">Book a Delivery</a>
+        <a href="{{ url_for('booking.booking_history') }}" class="btn btn-secondary">Return to My Bookings</a>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Transaction History -->
+    <div class="pay-card">
+      <div class="pay-card-header">
+        <span class="pay-card-title">Payment Transactions</span>
+        <span style="font-size: 0.76rem; color: var(--color-text-secondary);">{{ payments|length }} record(s)</span>
+      </div>
+      {% if payments %}
+      <div style="overflow-x: auto;">
+        <table class="data-table" style="width: 100%; font-size: 0.82rem;">
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Method</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in payments %}
+            <tr>
+              <td style="font-family: monospace; font-weight: 700;">{{ p.transaction_reference }}</td>
+              <td>{{ p.payment_method.replace('SIMULATED_', '') }}</td>
+              <td style="font-weight: 800;">₹{{ "%.2f"|format(p.final_amount) }}</td>
+              <td><span class="pay-status-pill pay-status-{{ p.display_status.lower() }}">{{ p.display_status }}</span></td>
+              <td style="font-size: 0.74rem; color: var(--color-text-secondary);">{{ p.created_at.strftime('%Y-%m-%d %H:%M') if p.created_at else '--' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div style="font-size: 0.84rem; color: var(--color-text-secondary);">No transactions recorded yet.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Column: Authoritative Booking & Fare Summary -->
+  <div>
+    <div class="pay-card">
+      <div class="pay-card-header">
+        <span class="pay-card-title">Order &amp; Fare Summary</span>
+        <span style="font-family: monospace; font-size: 0.8rem; font-weight: 800; color: var(--color-deep-wine);">{{ booking.booking_reference }}</span>
+      </div>
+
+      <div class="pay-meta-grid">
+        <div class="pay-meta-tile">
+          <div class="pay-meta-label">Cargo Type</div>
+          <div class="pay-meta-val">{{ booking.cargo_category.replace('_', ' ') }}</div>
+        </div>
+        <div class="pay-meta-tile">
+          <div class="pay-meta-label">Cargo Weight</div>
+          <div class="pay-meta-val">{{ "%.2f"|format(booking.cargo_weight_kg) }} kg</div>
+        </div>
+        <div class="pay-meta-tile">
+          <div class="pay-meta-label">Assigned Drone</div>
+          <div class="pay-meta-val">{% if booking.drone %}{{ booking.drone.drone_code }} — {{ booking.drone.model_name }}{% else %}Unassigned{% endif %}</div>
+        </div>
+        <div class="pay-meta-tile">
+          <div class="pay-meta-label">Delivery Distance</div>
+          <div class="pay-meta-val">{{ "%.2f"|format(booking.flight_distance_km) }} km</div>
+        </div>
+      </div>
+
+      <div style="background: var(--color-soft-blush); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 0.8rem; margin-bottom: 14px;">
+        <div style="margin-bottom: 4px;">📍 <strong>Pickup:</strong> {{ "%.5f"|format(booking.pickup_latitude) }}, {{ "%.5f"|format(booking.pickup_longitude) }}</div>
+        <div>🏁 <strong>Destination:</strong> {{ "%.5f"|format(booking.destination_latitude) }}, {{ "%.5f"|format(booking.destination_longitude) }}</div>
+      </div>
+
+      <table class="pay-breakdown-table">
+        <tr><td>Base Fare</td><td>₹{{ "%.2f"|format(invoice.itemized_charges.base_fare) }}</td></tr>
+        <tr><td>Distance Charge ({{ "%.2f"|format(booking.flight_distance_km) }} km)</td><td>₹{{ "%.2f"|format(invoice.itemized_charges.distance_charge) }}</td></tr>
+        <tr><td>Weight Surcharge ({{ "%.2f"|format(booking.cargo_weight_kg) }} kg)</td><td>₹{{ "%.2f"|format(invoice.itemized_charges.weight_charge) }}</td></tr>
+        <tr><td>Emergency Priority Surcharge ({{ booking.priority }})</td><td>₹{{ "%.2f"|format(invoice.itemized_charges.priority_charge) }}</td></tr>
+        <tr><td>Platform Service Fee</td><td>₹{{ "%.2f"|format(invoice.itemized_charges.service_fee) }}</td></tr>
+        <tr><td>Tax ({{ "%.1f"|format(invoice.itemized_charges.tax_rate_percent) }}% GST)</td><td>₹{{ "%.2f"|format(invoice.itemized_charges.tax_amount) }}</td></tr>
+        <tr class="pay-total-row"><td>Final Payable Amount</td><td>₹{{ "%.2f"|format(booking.final_price) }}</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function() {
+    const idemInput = document.getElementById('checkoutIdemKey');
+    if (idemInput && !idemInput.value) {
+      idemInput.value = 'CHK-{{ booking.id }}-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    }
+    const form = document.getElementById('paymentCheckoutForm');
+    if (form) {
+      form.addEventListener('submit', function() {
+        const payBtn = document.getElementById('btnPayNow');
+        const failBtn = document.getElementById('btnSimPayFail');
+        if (payBtn) { payBtn.disabled = true; payBtn.textContent = 'Processing Payment...'; }
+        if (failBtn) { failBtn.disabled = true; }
+      });
+    }
+  })();
+
+  function selectCheckoutMethod(method) {
+    document.getElementById('checkoutMethodInput').value = method;
+    document.querySelectorAll('.pay-method-option').forEach(el => {
+      el.classList.toggle('selected', el.getAttribute('data-method') === method);
+    });
+  }
+</script>
+{% endblock %}

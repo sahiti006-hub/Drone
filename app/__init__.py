@@ -100,6 +100,8 @@ def create_app(config_name=None):
         from app.config import validate_production_environment, resolve_database_uri, resolve_engine_options
         validate_production_environment(config_class)
     flask_app.config.from_object(config_class)
+    if config_name == "development" and os.getenv("PUBLIC_DEMO_MODE") is not None:
+        flask_app.config["PUBLIC_DEMO_MODE"] = os.getenv("PUBLIC_DEMO_MODE", "1").strip().lower() in ("1", "true", "yes")
     flask_app.config["STORAGE_BACKEND"] = storage_backend if config_name != "testing" else flask_app.config.get("STORAGE_BACKEND", "sqlalchemy")
 
     if config_name == "production":
@@ -153,6 +155,7 @@ def create_app(config_name=None):
     from app.routes.analytics_routes import analytics_bp
     from app.routes.booking_routes import booking_bp
     from app.routes.api_extensions import api_ext_bp
+    from app.routes.emergency_routes import emergency_bp
 
     # Exempt health and JSON search APIs from CSRF if requested as pure APIs
     csrf.exempt(health_bp)
@@ -166,17 +169,30 @@ def create_app(config_name=None):
     flask_app.register_blueprint(analytics_bp)
     flask_app.register_blueprint(booking_bp)
     flask_app.register_blueprint(api_ext_bp)
+    flask_app.register_blueprint(emergency_bp)
 
-    # Root route: if browser request direct to dashboard/login, else safe API JSON metadata
+    # Root route: in Public Demonstration mode render main dashboard directly (no login redirect!)
     @flask_app.route("/", methods=["GET"])
     def root():
         from flask import request
+        from app.services.auth_service import AuthService, is_public_demo_mode
         if "text/html" in request.headers.get("Accept", ""):
-            from app.services.auth_service import AuthService
+            if is_public_demo_mode():
+                from app.routes.dashboard import requester_dashboard
+                return requester_dashboard()
             user = AuthService.get_current_user()
             if user:
                 return redirect(url_for("dashboard.index"))
             return redirect(url_for("auth.login"))
+
+        if is_public_demo_mode():
+            return {
+                "message": "Welcome to the Smart Emergency Drone Delivery System API (Public Demonstration Mode)",
+                "documentation": "/api/health",
+                "dashboard": "/dashboard",
+                "status": "online",
+                "version": "1.0.0-phase32",
+            }, 200
 
         return {
             "message": "Welcome to the Smart Emergency Drone Delivery System API",
@@ -190,15 +206,17 @@ def create_app(config_name=None):
     # Register context processors to ensure current_user is unconditionally available to all templates
     @flask_app.context_processor
     def inject_template_globals():
-        from app.services.auth_service import AuthService
+        from app.services.auth_service import AuthService, is_public_demo_mode
         from app.services.dev_auth_service import DevAuthService
         from flask import g
+        demo_mode = is_public_demo_mode()
         user = getattr(g, "current_user", None) or AuthService.get_current_user()
         return {
             "current_user": user,
             "user": user,
-            "is_dev_session": bool(getattr(user, "is_dev_session", False)),
-            "dev_login_enabled": DevAuthService.is_enabled(),
+            "public_demo_mode": demo_mode,
+            "is_dev_session": False if demo_mode else bool(getattr(user, "is_dev_session", False)),
+            "dev_login_enabled": False if demo_mode else DevAuthService.is_enabled(),
         }
 
     # Security Headers Hook

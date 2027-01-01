@@ -9,6 +9,8 @@ from app.extensions import db
 class BookingStatus(str, enum.Enum):
     """Lifecycle statuses for requester drone bookings."""
     DRAFT = "DRAFT"
+    AWAITING_PAYMENT = "AWAITING_PAYMENT"
+    PAYMENT_FAILED = "PAYMENT_FAILED"
     CONFIRMED = "CONFIRMED"
     PAID = "PAID"
     DISPATCHED = "DISPATCHED"
@@ -224,6 +226,44 @@ class DroneBooking(db.Model):
     @property
     def weather_classification(self):
         return self.weather_condition_at_booking or "GREEN"
+
+    @property
+    def payment_stage(self) -> str:
+        """Return normalized payment status strictly separated from delivery status."""
+        pay = self.latest_payment
+        if not pay:
+            return "CANCELLED" if self.status == BookingStatus.CANCELLED.value else "PENDING"
+        st = (pay.payment_status or "PENDING").upper()
+        if st == "PAID":
+            return "SUCCESS"
+        return st
+
+    @property
+    def is_paid(self) -> bool:
+        return self.payment_stage in ("SUCCESS", "PAID")
+
+    @property
+    def is_awaiting_payment(self) -> bool:
+        return (
+            not self.is_paid
+            and self.status in (
+                BookingStatus.CONFIRMED.value,
+                BookingStatus.AWAITING_PAYMENT.value,
+                BookingStatus.PAYMENT_FAILED.value,
+                BookingStatus.DRAFT.value,
+            )
+        )
+
+    @property
+    def display_booking_status(self) -> str:
+        """User-facing booking status label distinguishing awaiting payment from confirmed paid."""
+        if self.status in (BookingStatus.CONFIRMED.value, BookingStatus.AWAITING_PAYMENT.value) and not self.is_paid:
+            if self.payment_stage == "FAILED":
+                return "PAYMENT_FAILED"
+            return "AWAITING_PAYMENT"
+        if self.status == BookingStatus.PAID.value:
+            return "CONFIRMED"
+        return self.status
 
     def to_dict(self) -> dict:
         latest_pay = self.latest_payment

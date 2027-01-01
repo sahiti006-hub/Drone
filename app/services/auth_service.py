@@ -1,8 +1,42 @@
+import secrets
 import time
 from functools import wraps
-from flask import session, redirect, url_for, request, abort, flash, g, has_request_context
+from flask import session, redirect, url_for, request, abort, flash, g, has_request_context, has_app_context, current_app
 from app.extensions import db
 from app.models.user import User, UserRole
+
+PUBLIC_DEMO_EMAIL = "demo@dronedispatch.local"
+PUBLIC_DEMO_NAME = "DroneDispatch Demo User"
+READONLY_DEMO_ENDPOINTS = frozenset({
+    "dashboard.developer_dashboard",
+    "analytics.index",
+    "analytics.delivery_monitor",
+    "emergency.dashboard",
+})
+
+
+def is_public_demo_mode() -> bool:
+    """Return True when direct login-free Public Demonstration mode is active."""
+    if not has_app_context():
+        return False
+    return bool(current_app.config.get("PUBLIC_DEMO_MODE", False))
+
+
+def get_or_create_demo_user() -> User:
+    """Return the dedicated non-privileged Public Demo user (never impersonates a real account)."""
+    demo = User.query.filter_by(email=PUBLIC_DEMO_EMAIL).first()
+    if not demo:
+        demo = User(
+            full_name=PUBLIC_DEMO_NAME,
+            email=PUBLIC_DEMO_EMAIL,
+            password=secrets.token_urlsafe(32),
+            role=UserRole.REQUESTER.value,
+            is_active=True,
+        )
+        db.session.add(demo)
+        db.session.commit()
+    demo.is_public_demo = True
+    return demo
 
 # In-memory failure tracker for rate-limiting brute-force login attempts
 # Format: {identifier: {"count": int, "locked_until": float, "last_attempt": float}}
@@ -110,13 +144,23 @@ class AuthService:
 
     @staticmethod
     def get_current_user() -> User | None:
-        """Retrieve the active user from session or database context."""
+        """Retrieve the active user from session, or dedicated Demo User when PUBLIC_DEMO_MODE is enabled."""
+        # In Public Demonstration mode, always provide the consistent dedicated demo identity
+        if is_public_demo_mode() and not session.get("user_id"):
+            demo_user = get_or_create_demo_user()
+            g.current_user = demo_user
+            return demo_user
+
         # Handle temporary development-only session (hard-blocked outside dev mode)
         if session.get("dev_login") is True:
             from app.services.dev_auth_service import DevAuthService, DevSessionUser, DEV_ROLES
 
             if not DevAuthService.is_enabled():
                 session.clear()
+                if is_public_demo_mode():
+                    demo_user = get_or_create_demo_user()
+                    g.current_user = demo_user
+                    return demo_user
                 g.current_user = None
                 return None
 
@@ -136,6 +180,10 @@ class AuthService:
 
         user_id = session.get("user_id")
         if not user_id:
+            if is_public_demo_mode():
+                demo_user = get_or_create_demo_user()
+                g.current_user = demo_user
+                return demo_user
             g.current_user = None
             return None
 
@@ -145,14 +193,19 @@ class AuthService:
         user = db.session.get(User, user_id)
         if not user or not user.is_active:
             session.clear()
+            if is_public_demo_mode():
+                demo_user = get_or_create_demo_user()
+                g.current_user = demo_user
+                return demo_user
             return None
 
+        user.is_public_demo = bool(user.email == PUBLIC_DEMO_EMAIL and is_public_demo_mode())
         g.current_user = user
         return user
 
 
 def login_required(f):
-    """Decorator requiring an authenticated session before accessing the endpoint."""
+    """Decorator requiring an authenticated session (auto-resolved to Demo User in Public Demo mode)."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         current_user = AuthService.get_current_user()
@@ -166,7 +219,7 @@ def login_required(f):
 
 
 def role_required(*allowed_roles):
-    """Decorator restricting endpoint access to specific roles."""
+    """Decorator restricting endpoint access to specific roles (read-only demo views allowed in Public Demo mode)."""
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
@@ -179,6 +232,13 @@ def role_required(*allowed_roles):
 
             allowed_values = [r.value if isinstance(r, UserRole) else str(r).upper() for r in allowed_roles]
             if current_user.role not in allowed_values:
+                if (
+                    is_public_demo_mode()
+                    and getattr(current_user, "is_public_demo", False)
+                    and request.method == "GET"
+                    and request.endpoint in READONLY_DEMO_ENDPOINTS
+                ):
+                    return f(*args, **kwargs)
                 if request.is_json:
                     return {"error": "Forbidden: Insufficient privileges", "status": 403}, 403
                 abort(403)

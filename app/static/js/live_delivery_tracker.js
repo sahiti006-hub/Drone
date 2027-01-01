@@ -87,20 +87,161 @@
     return div.innerHTML;
   }
 
+  function shortestAngleDelta(fromDeg, toDeg) {
+    let diff = ((toDeg - fromDeg + 540) % 360) - 180;
+    if (diff < -180) diff += 360;
+    return diff;
+  }
+
   function droneSvgMarkup() {
+    // Sleek industrial-grade emergency delivery quadcopter (top-down 3D orthographic styling)
+    // Nose oriented North (0°). Restrained matte-white composite + Berry Wine accents + micro red cross.
     return (
-      '<svg viewBox="0 0 64 64" width="46" height="46" aria-hidden="true">' +
-      '  <line x1="14" y1="14" x2="50" y2="50" stroke="#590D2B" stroke-width="4" stroke-linecap="round"/>' +
-      '  <line x1="50" y1="14" x2="14" y2="50" stroke="#590D2B" stroke-width="4" stroke-linecap="round"/>' +
-      '  <g class="lt-rotor">' +
-      '    <circle cx="14" cy="14" r="9" fill="#FCEBF0" stroke="#710D37" stroke-width="2.5"/>' +
-      '    <circle cx="50" cy="14" r="9" fill="#FCEBF0" stroke="#710D37" stroke-width="2.5"/>' +
-      '    <circle cx="14" cy="50" r="9" fill="#FCEBF0" stroke="#710D37" stroke-width="2.5"/>' +
-      '    <circle cx="50" cy="50" r="9" fill="#FCEBF0" stroke="#710D37" stroke-width="2.5"/>' +
+      '<svg class="lt-drone-svg" viewBox="0 0 120 120" width="64" height="64" aria-hidden="true">' +
+      '  <defs>' +
+      '    <linearGradient id="ltMatteShell" x1="15%" y1="0%" x2="85%" y2="100%">' +
+      '      <stop offset="0%" stop-color="#FFFFFF"/>' +
+      '      <stop offset="48%" stop-color="#F2EFF1"/>' +
+      '      <stop offset="100%" stop-color="#CFC9CE"/>' +
+      '    </linearGradient>' +
+      '    <linearGradient id="ltShellEdge" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '      <stop offset="0%" stop-color="#8B7C84"/>' +
+      '      <stop offset="100%" stop-color="#3F3238"/>' +
+      '    </linearGradient>' +
+      '    <linearGradient id="ltCarbonArm" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '      <stop offset="0%" stop-color="#374151"/>' +
+      '      <stop offset="50%" stop-color="#1F2937"/>' +
+      '      <stop offset="100%" stop-color="#111827"/>' +
+      '    </linearGradient>' +
+      '    <linearGradient id="ltWineTrim" x1="0%" y1="0%" x2="100%" y2="100%">' +
+      '      <stop offset="0%" stop-color="#861B49"/>' +
+      '      <stop offset="100%" stop-color="#4A0922"/>' +
+      '    </linearGradient>' +
+      '    <radialGradient id="ltMotorPod" cx="35%" cy="30%" r="70%">' +
+      '      <stop offset="0%" stop-color="#4B5563"/>' +
+      '      <stop offset="55%" stop-color="#1F2937"/>' +
+      '      <stop offset="100%" stop-color="#0F172A"/>' +
+      '    </radialGradient>' +
+      '    <radialGradient id="ltRotorDisc" cx="50%" cy="50%" r="50%">' +
+      '      <stop offset="0%" stop-color="rgba(17,24,39,0.03)"/>' +
+      '      <stop offset="72%" stop-color="rgba(31,41,55,0.11)"/>' +
+      '      <stop offset="93%" stop-color="rgba(89,13,43,0.18)"/>' +
+      '      <stop offset="100%" stop-color="rgba(17,24,39,0)"/>' +
+      '    </radialGradient>' +
+      '    <linearGradient id="ltBladeGrad" x1="0%" y1="0%" x2="100%" y2="0%">' +
+      '      <stop offset="0%" stop-color="#111827"/>' +
+      '      <stop offset="50%" stop-color="#374151"/>' +
+      '      <stop offset="100%" stop-color="#1F2937"/>' +
+      '    </linearGradient>' +
+      '    <radialGradient id="ltCapMetal" cx="35%" cy="30%" r="70%">' +
+      '      <stop offset="0%" stop-color="#F8FAFC"/>' +
+      '      <stop offset="55%" stop-color="#94A3B8"/>' +
+      '      <stop offset="100%" stop-color="#334155"/>' +
+      '    </radialGradient>' +
+      '  </defs>' +
+
+      '  <!-- Compact machined landing skids (tucked beneath fuselage for refined 3D depth) -->' +
+      '  <g opacity="0.9">' +
+      '    <line x1="46" y1="45" x2="39" y2="45" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>' +
+      '    <line x1="46" y1="75" x2="39" y2="75" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>' +
+      '    <line x1="74" y1="45" x2="81" y2="45" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>' +
+      '    <line x1="74" y1="75" x2="81" y2="75" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>' +
+      '    <line x1="38.5" y1="38" x2="38.5" y2="82" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>' +
+      '    <line x1="81.5" y1="38" x2="81.5" y2="82" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/>' +
       '  </g>' +
-      '  <ellipse cx="32" cy="32" rx="9" ry="13" fill="#710D37" stroke="#FFFFFF" stroke-width="2.2"/>' +
-      '  <polygon points="32,12 26,24 38,24" fill="#FFFFFF" stroke="#590D2B" stroke-width="1.2"/>' +
-      '  <circle cx="32" cy="34" r="3" fill="#F8DCE5"/>' +
+
+      '  <!-- Slender tapered carbon-fiber X-frame arms -->' +
+      '  <g stroke-linecap="round">' +
+      '    <polygon points="50,47 54,51 23,23 19,19" fill="url(#ltCarbonArm)"/>' +
+      '    <line x1="51" y1="48" x2="22" y2="21" stroke="#64748B" stroke-width="0.7" opacity="0.65"/>' +
+      '    <polygon points="70,47 66,51 97,23 101,19" fill="url(#ltCarbonArm)"/>' +
+      '    <line x1="69" y1="48" x2="98" y2="21" stroke="#64748B" stroke-width="0.7" opacity="0.65"/>' +
+      '    <polygon points="50,73 54,69 23,97 19,101" fill="url(#ltCarbonArm)"/>' +
+      '    <line x1="51" y1="72" x2="22" y2="99" stroke="#64748B" stroke-width="0.7" opacity="0.45"/>' +
+      '    <polygon points="70,73 66,69 97,97 101,101" fill="url(#ltCarbonArm)"/>' +
+      '    <line x1="69" y1="72" x2="98" y2="99" stroke="#64748B" stroke-width="0.7" opacity="0.45"/>' +
+      '    <!-- Restrained Berry Wine arm collar accents -->' +
+      '    <line x1="41" y1="39" x2="36" y2="34" stroke="#710D37" stroke-width="3.2"/>' +
+      '    <line x1="79" y1="39" x2="84" y2="34" stroke="#710D37" stroke-width="3.2"/>' +
+      '    <line x1="41" y1="81" x2="36" y2="86" stroke="#710D37" stroke-width="3.2"/>' +
+      '    <line x1="79" y1="81" x2="84" y2="86" stroke="#710D37" stroke-width="3.2"/>' +
+      '  </g>' +
+
+      '  <!-- Four symmetrical motor pods & slim aerodynamic rotors -->' +
+      '  <g class="lt-rotor-assembly">' +
+      '    <!-- Front-Left Rotor (Port, CW) -->' +
+      '    <g transform="translate(21,21)">' +
+      '      <circle r="19" class="lt-prop-blur" fill="url(#ltRotorDisc)"/>' +
+      '      <circle r="6.2" fill="url(#ltMotorPod)" stroke="#475569" stroke-width="0.9"/>' +
+      '      <g class="lt-prop-spin cw">' +
+      '        <path d="M -18.5 -0.8 C -12 -2.3, -4 -1.6, 0 -1.2 C 4 -1.6, 12 -2.3, 18.5 -0.8 C 18.8 0.5, 18.2 1.2, 16.5 1.1 C 10 1.3, 4 1.2, 0 1.2 C -4 1.2, -10 1.3, -16.5 1.1 C -18.2 1.2, -18.8 0.5, -18.5 -0.8 Z" fill="url(#ltBladeGrad)" opacity="0.92"/>' +
+      '        <line x1="-16.5" y1="-0.9" x2="16.5" y2="-0.9" stroke="#E2E8F0" stroke-width="0.55" opacity="0.65"/>' +
+      '      </g>' +
+      '      <circle r="2.7" fill="url(#ltCapMetal)" stroke="#0F172A" stroke-width="0.7"/>' +
+      '      <circle cx="0" cy="5.0" r="1.2" fill="#EF4444" class="lt-nav-led"/>' +
+      '    </g>' +
+
+      '    <!-- Front-Right Rotor (Starboard, CCW) -->' +
+      '    <g transform="translate(99,21)">' +
+      '      <circle r="19" class="lt-prop-blur" fill="url(#ltRotorDisc)"/>' +
+      '      <circle r="6.2" fill="url(#ltMotorPod)" stroke="#475569" stroke-width="0.9"/>' +
+      '      <g class="lt-prop-spin ccw">' +
+      '        <path d="M -18.5 -0.8 C -12 -2.3, -4 -1.6, 0 -1.2 C 4 -1.6, 12 -2.3, 18.5 -0.8 C 18.8 0.5, 18.2 1.2, 16.5 1.1 C 10 1.3, 4 1.2, 0 1.2 C -4 1.2, -10 1.3, -16.5 1.1 C -18.2 1.2, -18.8 0.5, -18.5 -0.8 Z" fill="url(#ltBladeGrad)" opacity="0.92"/>' +
+      '        <line x1="-16.5" y1="-0.9" x2="16.5" y2="-0.9" stroke="#E2E8F0" stroke-width="0.55" opacity="0.65"/>' +
+      '      </g>' +
+      '      <circle r="2.7" fill="url(#ltCapMetal)" stroke="#0F172A" stroke-width="0.7"/>' +
+      '      <circle cx="0" cy="5.0" r="1.2" fill="#10B981" class="lt-nav-led"/>' +
+      '    </g>' +
+
+      '    <!-- Rear-Left Rotor (CCW) -->' +
+      '    <g transform="translate(21,99)">' +
+      '      <circle r="19" class="lt-prop-blur" fill="url(#ltRotorDisc)"/>' +
+      '      <circle r="6.2" fill="url(#ltMotorPod)" stroke="#475569" stroke-width="0.9"/>' +
+      '      <g class="lt-prop-spin ccw">' +
+      '        <path d="M -18.5 -0.8 C -12 -2.3, -4 -1.6, 0 -1.2 C 4 -1.6, 12 -2.3, 18.5 -0.8 C 18.8 0.5, 18.2 1.2, 16.5 1.1 C 10 1.3, 4 1.2, 0 1.2 C -4 1.2, -10 1.3, -16.5 1.1 C -18.2 1.2, -18.8 0.5, -18.5 -0.8 Z" fill="url(#ltBladeGrad)" opacity="0.92"/>' +
+      '        <line x1="-16.5" y1="-0.9" x2="16.5" y2="-0.9" stroke="#E2E8F0" stroke-width="0.55" opacity="0.65"/>' +
+      '      </g>' +
+      '      <circle r="2.7" fill="url(#ltCapMetal)" stroke="#0F172A" stroke-width="0.7"/>' +
+      '    </g>' +
+
+      '    <!-- Rear-Right Rotor (CW) -->' +
+      '    <g transform="translate(99,99)">' +
+      '      <circle r="19" class="lt-prop-blur" fill="url(#ltRotorDisc)"/>' +
+      '      <circle r="6.2" fill="url(#ltMotorPod)" stroke="#475569" stroke-width="0.9"/>' +
+      '      <g class="lt-prop-spin cw">' +
+      '        <path d="M -18.5 -0.8 C -12 -2.3, -4 -1.6, 0 -1.2 C 4 -1.6, 12 -2.3, 18.5 -0.8 C 18.8 0.5, 18.2 1.2, 16.5 1.1 C 10 1.3, 4 1.2, 0 1.2 C -4 1.2, -10 1.3, -16.5 1.1 C -18.2 1.2, -18.8 0.5, -18.5 -0.8 Z" fill="url(#ltBladeGrad)" opacity="0.92"/>' +
+      '        <line x1="-16.5" y1="-0.9" x2="16.5" y2="-0.9" stroke="#E2E8F0" stroke-width="0.55" opacity="0.65"/>' +
+      '      </g>' +
+      '      <circle r="2.7" fill="url(#ltCapMetal)" stroke="#0F172A" stroke-width="0.7"/>' +
+      '    </g>' +
+      '  </g>' +
+
+      '  <!-- Sleek matte-white aerodynamic composite fuselage -->' +
+      '  <path d="M 60 25 C 68.5 25, 74.5 34, 75.5 46 L 75.5 72 C 74.5 84, 68.5 92, 60 92 C 51.5 92, 45.5 84, 44.5 72 L 44.5 46 C 45.5 34, 51.5 25, 60 25 Z" fill="url(#ltMatteShell)" stroke="url(#ltShellEdge)" stroke-width="1.3"/>' +
+
+      '  <!-- Restrained chamfered shoulder accents (Berry Wine) -->' +
+      '  <path d="M 46.8 44 L 49.6 46 L 49.6 74 L 46.8 76 C 45.6 73, 45.2 68, 45.2 60 C 45.2 52, 45.6 47, 46.8 44 Z" fill="url(#ltWineTrim)" opacity="0.88"/>' +
+      '  <path d="M 73.2 44 L 70.4 46 L 70.4 74 L 73.2 76 C 74.4 73, 74.8 68, 74.8 60 C 74.8 52, 74.4 47, 73.2 44 Z" fill="url(#ltWineTrim)" opacity="0.88"/>' +
+
+      '  <!-- Forward optical/LiDAR nose cone & orientation chevron -->' +
+      '  <path d="M 60 27.5 L 66 36 L 54 36 Z" fill="url(#ltWineTrim)"/>' +
+      '  <rect x="55.5" y="37" width="9" height="3.2" rx="1.6" fill="#0F172A" opacity="0.86"/>' +
+      '  <circle cx="60" cy="27.2" r="1.4" fill="#FFFFFF" class="lt-nose-beacon"/>' +
+
+      '  <!-- Recessed cargo compartment hatch with small sharp red medical cross -->' +
+      '  <rect x="51" y="45" width="18" height="27" rx="4.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>' +
+      '  <rect x="52.6" y="46.6" width="14.8" height="23.8" rx="3.5" fill="#FAF8F9"/>' +
+      '  <g class="lt-medical-cross">' +
+      '    <rect x="58.3" y="53" width="3.4" height="11" rx="0.6" fill="#C41E3A"/>' +
+      '    <rect x="54.5" y="56.8" width="11" height="3.4" rx="0.6" fill="#C41E3A"/>' +
+      '  </g>' +
+
+      '  <!-- Subtle top panel lighting highlight -->' +
+      '  <path d="M 52 44 C 55 41.5, 65 41.5, 68 44" fill="none" stroke="#FFFFFF" stroke-width="1.2" opacity="0.9"/>' +
+
+      '  <!-- Tail battery latch & micro strobe -->' +
+      '  <rect x="54" y="77" width="12" height="8" rx="2.2" fill="#334155"/>' +
+      '  <circle cx="60" cy="88.5" r="1.3" fill="#FDE68A" class="lt-rear-beacon"/>' +
       '</svg>'
     );
   }
@@ -120,14 +261,20 @@
       this.deviationLayerGroup = null;
       this.markerLayerGroup = null;
 
+      this.completedGlow = null;
       this.completedLine = null;
       this.completedCasing = null;
       this.remainingLine = null;
       this.deviationLine = null;
       this.droneMarker = null;
+      this.droneSceneEl = null;
+      this.droneShadowEl = null;
+      this.droneElevEl = null;
       this.droneRotatorEl = null;
+      this.droneTiltEl = null;
       this.waypointMarkers = [];
       this.waypointDotEls = [];
+      this.pinMarkers = [];
 
       // Loaded route & drone data
       this.payload = null;
@@ -142,6 +289,8 @@
       // Simulation-only state (never modifies DB)
       this.runState = 'IDLE'; // IDLE | RUNNING | PAUSED | COMPLETED | UNAVAILABLE
       this.flightPhase = 'PRE-FLIGHT';
+      this._simHasStarted = false;
+      this._wasRestarted = false;
       this.phaseTimerS = 0.0;
       this.flightElapsedS = 0.0;
       this.distanceTravelledKm = 0.0;
@@ -150,6 +299,9 @@
       this.currentAltM = 0.0;
       this.currentSpeedKmh = 0.0;
       this.currentHeadingDeg = 0.0;
+      this.smoothHeadingDeg = null;
+      this.currentPitchDeg = 0.0;
+      this.currentBankDeg = 0.0;
       this.activeSegIdx = 0;
 
       // Battery simulation (purely local)
@@ -181,7 +333,21 @@
       this._lastUiUpdateTs = 0;
       this._fetchSeq = 0;
 
-      this._onPageExit = () => this.stopAnimationLoop();
+      this._resizeTimer = null;
+      this._onResize = () => {
+        if (this._resizeTimer) clearTimeout(this._resizeTimer);
+        this._resizeTimer = setTimeout(() => {
+          if (this.map) this.map.invalidateSize();
+        }, 120);
+      };
+      this._onPageExit = () => {
+        this.stopAnimationLoop();
+        if (this._resizeTimer) clearTimeout(this._resizeTimer);
+        window.removeEventListener('resize', this._onResize);
+        window.removeEventListener('beforeunload', this._onPageExit);
+        window.removeEventListener('pagehide', this._onPageExit);
+      };
+      window.addEventListener('resize', this._onResize);
       window.addEventListener('beforeunload', this._onPageExit);
       window.addEventListener('pagehide', this._onPageExit);
 
@@ -249,6 +415,7 @@
       this.elDestination = id('lt-info-destination');
       this.elDbStatus = id('lt-info-status');
       this.elRouteMeta = id('lt-info-route-meta');
+      this.elRegionBadge = id('lt-region-badge');
       this.elLatLon = id('lt-info-latlon');
       this.elAltTarget = id('lt-info-altitude');
       this.elSpeedCruise = id('lt-info-speed');
@@ -283,8 +450,9 @@
         return;
       }
 
+      // Default map center: Visakhapatnam (Vizag), Andhra Pradesh
       this.map = L.map('live-tracking-map', { zoomControl: true, attributionControl: true })
-        .setView([12.9716, 77.5946], 12);
+        .setView([17.6868, 83.2185], 12);
 
       const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -432,19 +600,31 @@
       this.clearAllLayers();
       this.resetAlerts();
 
-      // Saved waypoints ordered strictly by sequence_number (1-indexed labels W1..WN)
+      // Saved waypoints ordered strictly by sequence_number:
+      // Index 0 = Pickup (P), intermediate = W1, W2, ..., last = Destination (D)
       const rawWps = (payload.route && Array.isArray(payload.route.waypoints))
         ? [...payload.route.waypoints].sort((a, b) => a.sequence_number - b.sequence_number)
         : [];
 
-      this.waypoints = rawWps.map((wp, idx) => ({
-        label: `W${idx + 1}`,
-        idx,
-        seq: Number(wp.sequence_number),
-        lat: Number(wp.latitude),
-        lon: Number(wp.longitude),
-        alt: Number(wp.altitude_m != null ? wp.altitude_m : 60.0),
-      }));
+      this.waypoints = rawWps.map((wp, idx) => {
+        const isFirst = idx === 0;
+        const isLast = rawWps.length > 1 && idx === rawWps.length - 1;
+        const label = isFirst ? 'P' : (isLast ? 'D' : `W${idx}`);
+        const defaultName = isFirst
+          ? (payload.delivery && payload.delivery.pickup ? payload.delivery.pickup.label : 'Pickup')
+          : (isLast
+              ? (payload.delivery && payload.delivery.destination ? payload.delivery.destination.label : 'Destination')
+              : `Waypoint ${idx}`);
+        return {
+          label,
+          name: wp.name || defaultName,
+          idx,
+          seq: Number(wp.sequence_number),
+          lat: Number(wp.latitude),
+          lon: Number(wp.longitude),
+          alt: Number(wp.altitude_m != null ? wp.altitude_m : 60.0),
+        };
+      });
 
       this.cumDistances = [];
       let total = 0.0;
@@ -493,6 +673,8 @@
       const canSim = Boolean(payload.can_simulate && this.waypoints.length >= 2 && this.totalDistanceKm > 0.001);
       this.runState = canSim ? 'IDLE' : 'UNAVAILABLE';
       this.flightPhase = canSim ? 'PRE-FLIGHT' : 'UNAVAILABLE';
+      this._simHasStarted = false;
+      this._wasRestarted = false;
 
       if (this.map) {
         this.renderMapEntities(payload, canSim);
@@ -525,6 +707,9 @@
       this.distanceTravelledKm = 0.0;
       this.currentAltM = 0.0;
       this.currentSpeedKmh = 0.0;
+      this.currentPitchDeg = 0.0;
+      this.currentBankDeg = 0.0;
+      this.smoothHeadingDeg = null;
       this.activeSegIdx = 0;
       this.batteryPct = this.startBatteryPct;
       this.batteryWh = (this.batteryCapacityWh * this.batteryPct) / 100.0;
@@ -546,14 +731,20 @@
         this.waypointLayerGroup,
         this.markerLayerGroup,
       ].forEach((grp) => { if (grp) grp.clearLayers(); });
+      this.completedGlow = null;
       this.completedLine = null;
       this.completedCasing = null;
       this.remainingLine = null;
       this.deviationLine = null;
       this.droneMarker = null;
+      this.droneSceneEl = null;
+      this.droneShadowEl = null;
+      this.droneElevEl = null;
       this.droneRotatorEl = null;
+      this.droneTiltEl = null;
       this.waypointMarkers = [];
       this.waypointDotEls = [];
+      this.pinMarkers = [];
     }
 
     renderMapEntities(payload, canSim) {
@@ -561,27 +752,81 @@
       const pickup = del.pickup;
       const dest = del.destination;
 
-      // Pickup marker
+      // Compute centroid to push permanent labels cleanly outward from route center
+      const allPtsForCenter = this.waypoints.length >= 2
+        ? this.waypoints
+        : [
+            { lat: pickup.latitude, lon: pickup.longitude },
+            { lat: dest.latitude, lon: dest.longitude },
+          ];
+      const avgLat = allPtsForCenter.reduce((s, p) => s + p.lat, 0) / allPtsForCenter.length;
+      const avgLon = allPtsForCenter.reduce((s, p) => s + p.lon, 0) / allPtsForCenter.length;
+
+      const shortLabel = (name) => {
+        if (!name) return '';
+        const clean = String(name).split(',')[0].trim();
+        return clean.length > 36 ? `${clean.slice(0, 34)}…` : clean;
+      };
+
+      const pickLabelPlacement = (lat, lon, idx, total) => {
+        const dy = lat - avgLat;
+        const dx = lon - avgLon;
+        // Keep endpoint labels tucked cleanly inward from map frame edges
+        if (idx === 0) {
+          return dx >= 0
+            ? { dir: 'left', offset: [-16, -12] }
+            : { dir: 'right', offset: [16, -12] };
+        }
+        if (idx === total - 1) {
+          return { dir: 'top', offset: [0, -30] };
+        }
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          return dy >= 0
+            ? { dir: 'top', offset: [0, -16] }
+            : { dir: 'bottom', offset: [0, 15] };
+        }
+        return dx >= 0
+          ? { dir: 'right', offset: [16, 0] }
+          : { dir: 'left', offset: [-16, 0] };
+      };
+
+      // Pickup marker + compact permanent label
+      const pickupPlace = pickLabelPlacement(pickup.latitude, pickup.longitude, 0, Math.max(2, this.waypoints.length));
       const pickupPin = L.divIcon({
         className: 'lt-pin-wrapper',
-        html: '<div class="lt-pin lt-pin-pickup" title="Pickup (W1)"><span>P</span></div>',
+        html: '<div class="lt-pin lt-pin-pickup" title="Pickup"><span>P</span></div>',
         iconSize: [30, 30],
         iconAnchor: [15, 29],
       });
-      L.marker([pickup.latitude, pickup.longitude], { icon: pickupPin, zIndexOffset: 650 })
+      const pickupMarker = L.marker([pickup.latitude, pickup.longitude], { icon: pickupPin, zIndexOffset: 650 })
         .addTo(this.markerLayerGroup)
-        .bindPopup(`<strong>Pickup Location (W1)</strong><br>${escapeHtml(pickup.label)}<br>${pickup.latitude.toFixed(6)}, ${pickup.longitude.toFixed(6)}`);
+        .bindPopup(`<strong>Pickup: ${escapeHtml(pickup.label)}</strong><br>${pickup.latitude.toFixed(6)}, ${pickup.longitude.toFixed(6)}`)
+        .bindTooltip(`<span class="lt-wp-tip-code is-p">P</span> ${escapeHtml(shortLabel(pickup.label))}`, {
+          permanent: true,
+          direction: pickupPlace.dir,
+          offset: pickupPlace.offset,
+          className: 'lt-wp-label lt-wp-label-pickup',
+        });
+      this.pinMarkers.push(pickupMarker);
 
-      // Destination marker
+      // Destination marker + compact permanent label
+      const destPlace = pickLabelPlacement(dest.latitude, dest.longitude, Math.max(1, this.waypoints.length - 1), Math.max(2, this.waypoints.length));
       const destPin = L.divIcon({
         className: 'lt-pin-wrapper',
         html: '<div class="lt-pin lt-pin-dest" title="Destination"><span>D</span></div>',
         iconSize: [30, 30],
         iconAnchor: [15, 29],
       });
-      L.marker([dest.latitude, dest.longitude], { icon: destPin, zIndexOffset: 650 })
+      const destMarker = L.marker([dest.latitude, dest.longitude], { icon: destPin, zIndexOffset: 650 })
         .addTo(this.markerLayerGroup)
-        .bindPopup(`<strong>Destination (W${Math.max(2, this.waypoints.length)})</strong><br>${escapeHtml(dest.label)}<br>${dest.latitude.toFixed(6)}, ${dest.longitude.toFixed(6)}`);
+        .bindPopup(`<strong>Destination: ${escapeHtml(dest.label)}</strong><br>${dest.latitude.toFixed(6)}, ${dest.longitude.toFixed(6)}`)
+        .bindTooltip(`<span class="lt-wp-tip-code is-d">D</span> ${escapeHtml(shortLabel(dest.label))}`, {
+          permanent: true,
+          direction: destPlace.dir,
+          offset: destPlace.offset,
+          className: 'lt-wp-label lt-wp-label-dest',
+        });
+      this.pinMarkers.push(destMarker);
 
       if (this.waypoints.length >= 2) {
         const allCoords = this.waypoints.map((w) => [w.lat, w.lon]);
@@ -595,36 +840,47 @@
             opacity: 0.45,
             dashArray: '4, 5',
             fillColor: '#F8DCE5',
-            fillOpacity: 0.28,
+            fillOpacity: 0.25,
             interactive: false,
           }).addTo(this.corridorLayerGroup);
         }
 
-        // Remaining route (contrasting deep teal dashed line)
+        // Remaining route (bright teal animated dashed line)
         this.remainingLine = L.polyline(allCoords, {
-          color: '#0E7490',
+          color: '#0891B2',
           weight: 4,
-          opacity: 0.9,
-          dashArray: '8, 8',
+          opacity: 0.95,
+          dashArray: '10, 10',
           lineCap: 'round',
           lineJoin: 'round',
+          className: 'lt-remaining-route-animated',
         }).addTo(this.routeLayerGroup);
 
-        // Completed route casing + Berry Wine solid line
+        // Completed route: glowing Berry Wine aura + Blush halo + solid Berry Wine core
+        this.completedGlow = L.polyline([allCoords[0]], {
+          color: '#C2185B',
+          weight: 13,
+          opacity: 0.28,
+          lineCap: 'round',
+          lineJoin: 'round',
+          className: 'lt-completed-glow',
+        }).addTo(this.routeLayerGroup);
+
         this.completedCasing = L.polyline([allCoords[0]], {
           color: '#F8DCE5',
-          weight: 9,
-          opacity: 0.92,
+          weight: 7.5,
+          opacity: 0.88,
           lineCap: 'round',
           lineJoin: 'round',
         }).addTo(this.routeLayerGroup);
 
         this.completedLine = L.polyline([allCoords[0]], {
           color: '#710D37',
-          weight: 5,
+          weight: 4.5,
           opacity: 0.98,
           lineCap: 'round',
           lineJoin: 'round',
+          className: 'lt-completed-core',
         }).addTo(this.routeLayerGroup);
 
         // Direction arrows along each segment midpoint
@@ -644,37 +900,54 @@
             .addTo(this.arrowLayerGroup);
         }
 
-        // Ordered waypoint markers (W1..WN)
+        // Ordered waypoint markers (W1..WN) with permanent readable landmark labels for intermediates
         this.waypoints.forEach((wp) => {
+          const isEndpoint = wp.idx === 0 || wp.idx === this.waypoints.length - 1;
           const wpIcon = L.divIcon({
             className: 'lt-pin-wrapper',
             html: `<div class="lt-wp-dot" data-wp-idx="${wp.idx}">${wp.label}</div>`,
             iconSize: [24, 24],
             iconAnchor: [12, 12],
           });
-          const m = L.marker([wp.lat, wp.lon], { icon: wpIcon, zIndexOffset: wp.idx === 0 || wp.idx === this.waypoints.length - 1 ? 500 : 400 })
+          const m = L.marker([wp.lat, wp.lon], {
+            icon: wpIcon,
+            zIndexOffset: isEndpoint ? 500 : 420,
+          })
             .addTo(this.waypointLayerGroup)
             .bindPopup(
-              `<strong>${wp.label} — Waypoint ${wp.idx + 1}</strong> (Seq #${wp.seq})<br>` +
+              `<strong>${wp.label} — ${escapeHtml(wp.name)}</strong> (Seq #${wp.seq})<br>` +
               `Lat: ${wp.lat.toFixed(6)}, Lon: ${wp.lon.toFixed(6)}<br>` +
               `Target Altitude: ${wp.alt.toFixed(1)} m AGL`
             );
+
+          if (!isEndpoint) {
+            const wpPlace = pickLabelPlacement(wp.lat, wp.lon, wp.idx, this.waypoints.length);
+            m.bindTooltip(`<span class="lt-wp-tip-code">${escapeHtml(wp.label)}</span> ${escapeHtml(shortLabel(wp.name))}`, {
+              permanent: true,
+              direction: wpPlace.dir,
+              offset: wpPlace.offset,
+              className: 'lt-wp-label lt-wp-label-mid',
+            });
+          }
+
           this.waypointMarkers.push(m);
           const el = m.getElement();
           this.waypointDotEls.push(el ? el.querySelector('.lt-wp-dot') : null);
         });
       }
 
-      // Initialize drone marker at pickup start
+      // Initialize realistic 3D quadcopter marker at pickup start
       if (this.waypoints.length >= 1) {
         const init = this.interpolateAtDistance(0.0);
         this.currentLat = init.lat;
         this.currentLon = init.lon;
         this.currentHeadingDeg = init.bearing;
+        this.smoothHeadingDeg = init.bearing;
       } else {
         this.currentLat = pickup.latitude;
         this.currentLon = pickup.longitude;
         this.currentHeadingDeg = computeBearing(pickup.latitude, pickup.longitude, dest.latitude, dest.longitude);
+        this.smoothHeadingDeg = this.currentHeadingDeg;
       }
 
       if (canSim || payload.drone) {
@@ -682,12 +955,21 @@
         const droneIcon = L.divIcon({
           className: 'lt-drone-wrapper',
           html:
-            `<div class="lt-drone-rotator" style="transform: rotate(${this.currentHeadingDeg.toFixed(1)}deg);">` +
-            '<div class="lt-drone-pulse"></div>' +
+            '<div class="lt-drone-scene is-preflight">' +
+            '  <div class="lt-ground-proj"></div>' +
+            '  <div class="lt-drone-shadow"></div>' +
+            '  <div class="lt-drone-elev">' +
+            '    <div class="lt-drone-hover">' +
+            `      <div class="lt-drone-rotator" style="transform: rotate(${this.currentHeadingDeg.toFixed(1)}deg);">` +
+            '        <div class="lt-drone-tilt">' +
             droneSvgMarkup() +
+            '        </div>' +
+            '      </div>' +
+            '    </div>' +
+            '  </div>' +
             '</div>',
-          iconSize: [56, 56],
-          iconAnchor: [28, 28],
+          iconSize: [88, 88],
+          iconAnchor: [44, 44],
         });
 
         this.droneMarker = L.marker([this.currentLat, this.currentLon], {
@@ -698,14 +980,73 @@
           .bindPopup(
             `<strong>${escapeHtml(droneLabel)}</strong><br>` +
             `Cruise Speed: ${this.cruiseSpeedKmh.toFixed(1)} km/h<br>` +
-            `<em>Simulated Telemetry — Hardware Not Engaged</em>`
+            `<em>Simulated 3D Telemetry — Hardware Not Engaged</em>`
           );
 
-        const el = this.droneMarker.getElement();
-        this.droneRotatorEl = el ? el.querySelector('.lt-drone-rotator') : null;
+        this.bindDroneElements();
+        this.applyDroneVisualState(this.currentHeadingDeg, 0, 0, 0);
       }
 
       this.updateLayerVisibility();
+    }
+
+    bindDroneElements() {
+      if (!this.droneMarker) return;
+      const el = this.droneMarker.getElement();
+      if (!el) return;
+      this.droneSceneEl = el.querySelector('.lt-drone-scene');
+      this.droneShadowEl = el.querySelector('.lt-drone-shadow');
+      this.droneElevEl = el.querySelector('.lt-drone-elev');
+      this.droneRotatorEl = el.querySelector('.lt-drone-rotator');
+      this.droneTiltEl = el.querySelector('.lt-drone-tilt');
+    }
+
+    applyDroneVisualState(headingDeg, altM, pitchDeg, bankDeg) {
+      if (!this.droneSceneEl) this.bindDroneElements();
+      if (!this.droneSceneEl) return;
+
+      const isFlying = this.runState === 'RUNNING';
+      const isPaused = this.runState === 'PAUSED';
+      const isLanded = this.flightPhase === 'ARRIVED' || this.runState === 'COMPLETED';
+      const isPreflight = this.runState === 'IDLE' || this.flightPhase === 'PRE-FLIGHT';
+      const isLanding = this.flightPhase === 'DESCENDING' || this.flightPhase === 'LANDING';
+
+      this.droneSceneEl.classList.toggle('is-flying', isFlying);
+      this.droneSceneEl.classList.toggle('is-hovering', isPaused || (isFlying && (this.flightPhase === 'TAKEOFF' || isLanding)));
+      this.droneSceneEl.classList.toggle('is-landing', isFlying && isLanding);
+      this.droneSceneEl.classList.toggle('is-landed', isLanded);
+      this.droneSceneEl.classList.toggle('is-preflight', isPreflight);
+      this.droneSceneEl.classList.toggle('is-deviating', this.deviationActive);
+
+      const altNorm = this.targetCruiseAltM > 0
+        ? Math.max(0.0, Math.min(1.0, altM / this.targetCruiseAltM))
+        : 0.0;
+
+      // Subtle 3D altitude lift (drone separates cleanly above its cast shadow)
+      if (this.droneElevEl) {
+        const liftY = -altNorm * 13.0;
+        const scale = 0.84 + altNorm * 0.22;
+        this.droneElevEl.style.transform = `translate3d(0, ${liftY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+      }
+
+      // Altitude-responsive ground shadow (sharp & close at 0 m, softer & offset at cruise)
+      if (this.droneShadowEl) {
+        const sx = 2.0 + altNorm * 8.0;
+        const sy = 5.0 + altNorm * 12.0;
+        const sScale = 0.94 - altNorm * 0.24;
+        const sOpacity = 0.44 - altNorm * 0.18;
+        this.droneShadowEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) scale(${sScale.toFixed(3)})`;
+        this.droneShadowEl.style.opacity = sOpacity.toFixed(2);
+      }
+
+      if (this.droneRotatorEl) {
+        this.droneRotatorEl.style.transform = `rotate(${headingDeg.toFixed(2)}deg)`;
+      }
+
+      if (this.droneTiltEl) {
+        this.droneTiltEl.style.transform =
+          `perspective(240px) rotateX(${pitchDeg.toFixed(1)}deg) rotateY(${bankDeg.toFixed(1)}deg)`;
+      }
     }
 
     buildCorridorPolygon(waypoints, halfWidthMeters) {
@@ -724,8 +1065,14 @@
 
     updateLayerVisibility() {
       if (!this.map) return;
+      if (this.map) {
+        const mapEl = this.map.getContainer();
+        if (mapEl) mapEl.classList.toggle('lt-map-flying', this.runState === 'RUNNING');
+      }
       if (this.routeLayerGroup) {
-        if (this.remainingLine) this.remainingLine.setStyle({ opacity: this.showFullRoute ? 0.9 : 0.0 });
+        if (this.remainingLine) {
+          this.remainingLine.setStyle({ opacity: this.showFullRoute ? 0.95 : 0.0 });
+        }
       }
       if (this.arrowLayerGroup) {
         if (this.showFullRoute) {
@@ -759,7 +1106,13 @@
             [this.payload.delivery.destination.latitude, this.payload.delivery.destination.longitude],
           ];
       if (pts.length >= 2) {
-        this.map.fitBounds(L.latLngBounds(pts), { padding: [52, 52], maxZoom: 16 });
+        // Reserve extra bottom space so W2 & labels always clear the floating map legend,
+        // and comfortable side padding so endpoint labels never clip at map edges.
+        this.map.fitBounds(L.latLngBounds(pts), {
+          paddingTopLeft: [76, 62],
+          paddingBottomRight: [76, 122],
+          maxZoom: 16,
+        });
       }
     }
 
@@ -817,10 +1170,14 @@
       this.hideBanner();
       this.runState = 'RUNNING';
       this.flightPhase = 'TAKEOFF';
+      this._simHasStarted = true;
+      this._wasRestarted = false;
       this.phaseTimerS = 0.0;
       this.addAlert('flight_start', 'SIMULATED', 'Takeoff initiated — ascending to safe cruise altitude.', 'ok');
       this.syncPhasePill();
       this.updateControlButtons();
+      this.updateLayerVisibility();
+      this.applyDroneVisualState(this.currentHeadingDeg, this.currentAltM, this.currentPitchDeg, this.currentBankDeg);
       this.startAnimationLoop();
     }
 
@@ -828,7 +1185,8 @@
       if (this.runState !== 'RUNNING') return;
       this.stopAnimationLoop();
       this.runState = 'PAUSED';
-      if (this.droneRotatorEl) this.droneRotatorEl.classList.remove('is-flying');
+      this.updateLayerVisibility();
+      this.applyDroneVisualState(this.currentHeadingDeg, this.currentAltM, 0, 0);
       this.syncPhasePill();
       this.updateControlButtons();
       this.updateTelemetryDisplay(false);
@@ -837,6 +1195,7 @@
     resume() {
       if (this.runState !== 'PAUSED') return;
       this.runState = 'RUNNING';
+      this.updateLayerVisibility();
       this.syncPhasePill();
       this.updateControlButtons();
       this.startAnimationLoop();
@@ -851,11 +1210,12 @@
       this.seedInitialSafetyAlerts(this.payload.weather || null);
       this.runState = 'IDLE';
       this.flightPhase = 'PRE-FLIGHT';
+      this._simHasStarted = false;
+      this._wasRestarted = true;
       const startPos = this.interpolateAtDistance(0.0);
-      this.updateMapPosition(startPos, 0.0, startPos.bearing);
-      if (this.droneRotatorEl) {
-        this.droneRotatorEl.classList.remove('is-flying', 'is-deviating');
-      }
+      this.smoothHeadingDeg = startPos.bearing;
+      this.updateMapPosition(startPos, startPos.lat, startPos.lon, startPos.bearing);
+      this.updateLayerVisibility();
       this.fitMapToRoute();
       this.syncPhasePill();
       this.updateControlButtons();
@@ -905,6 +1265,7 @@
 
         const dtPhase = dtReal * Math.max(1, Math.min(5, this.speedMultiplier * 0.65 + 0.35));
         this.flightElapsedS += dtReal * this.speedMultiplier;
+        const prevSpeed = this.currentSpeedKmh;
 
         let pos = this.interpolateAtDistance(this.distanceTravelledKm);
         let drawLat = pos.lat;
@@ -1047,10 +1408,12 @@
             this.stopAnimationLoop();
             this.currentAltM = 0.0;
             this.currentSpeedKmh = 0.0;
+            this.currentPitchDeg = 0.0;
+            this.currentBankDeg = 0.0;
             this.runState = 'COMPLETED';
             this.flightPhase = 'ARRIVED';
             this.updateMapPosition(pos, drawLat, drawLon, drawBearing);
-            if (this.droneRotatorEl) this.droneRotatorEl.classList.remove('is-flying', 'is-deviating');
+            this.updateLayerVisibility();
             this.addAlert('arrived', 'SIMULATED', 'Touchdown confirmed at destination. Real delivery record was NOT modified.', 'ok');
             this.showBanner('Simulation Completed — Drone landed at destination. Actual delivery record was NOT modified.', 'success');
             this.syncPhasePill();
@@ -1086,8 +1449,27 @@
           this.addAlert('weak_sig', 'SIMULATED', `Signal attenuation warning (${this.signalPct}% link quality).`, 'warning');
         }
 
+        // Smooth bearing transition + dynamic 3D pitch & bank tilt
+        if (this.smoothHeadingDeg === null) this.smoothHeadingDeg = drawBearing;
+        const turnDelta = shortestAngleDelta(this.smoothHeadingDeg, drawBearing);
+        const turnRate = Math.min(1.0, dtReal * (4.8 + this.speedMultiplier * 0.9));
+        this.smoothHeadingDeg = (this.smoothHeadingDeg + turnDelta * turnRate + 360.0) % 360.0;
+
+        // Compute target pitch (forward tilt on accel/cruise, nose-up on decel/approach)
+        let targetPitch = 0.0;
+        if (this.flightPhase === 'ASCENDING') targetPitch = 10.0;
+        else if (this.flightPhase === 'CRUISE' || this.flightPhase === 'WAYPOINT NAVIGATION') targetPitch = 13.0;
+        else if (this.flightPhase === 'APPROACHING DESTINATION') targetPitch = -7.0;
+        else if (this.flightPhase === 'DESCENDING') targetPitch = -4.0;
+        if (this.currentSpeedKmh > prevSpeed + 0.1) targetPitch = Math.min(17.0, targetPitch + 2.5);
+        this.currentPitchDeg += (targetPitch - this.currentPitchDeg) * Math.min(1.0, dtReal * 6.0);
+
+        // Compute target bank roll proportional to heading turn delta
+        const targetBank = Math.max(-18.0, Math.min(18.0, turnDelta * 0.42));
+        this.currentBankDeg += (targetBank - this.currentBankDeg) * Math.min(1.0, dtReal * 7.0);
+
         this.activeSegIdx = pos.segIdx;
-        this.updateMapPosition(pos, drawLat, drawLon, drawBearing);
+        this.updateMapPosition(pos, drawLat, drawLon, this.smoothHeadingDeg);
 
         if (ts - this._lastUiUpdateTs >= 80) {
           this.syncPhasePill();
@@ -1123,15 +1505,7 @@
 
       if (this.droneMarker) {
         this.droneMarker.setLatLng([lat, lon]);
-        if (!this.droneRotatorEl) {
-          const el = this.droneMarker.getElement();
-          this.droneRotatorEl = el ? el.querySelector('.lt-drone-rotator') : null;
-        }
-        if (this.droneRotatorEl) {
-          this.droneRotatorEl.style.transform = `rotate(${bearing.toFixed(2)}deg)`;
-          this.droneRotatorEl.classList.toggle('is-flying', this.runState === 'RUNNING');
-          this.droneRotatorEl.classList.toggle('is-deviating', this.deviationActive);
-        }
+        this.applyDroneVisualState(bearing, this.currentAltM, this.currentPitchDeg, this.currentBankDeg);
       }
 
       if (this.waypoints.length >= 2 && this.completedLine && this.remainingLine) {
@@ -1145,6 +1519,7 @@
         for (let i = routePos.segIdx + 1; i < this.waypoints.length; i++) {
           remainingPts.push([this.waypoints[i].lat, this.waypoints[i].lon]);
         }
+        if (this.completedGlow) this.completedGlow.setLatLngs(completedPts);
         if (this.completedCasing) this.completedCasing.setLatLngs(completedPts);
         this.completedLine.setLatLngs(completedPts);
         this.remainingLine.setLatLngs(remainingPts);
@@ -1174,20 +1549,44 @@
       };
       const [desc, cls] = phaseLabels[this.flightPhase] || ['', ''];
 
-      if (this.elPhasePill) {
-        this.elPhasePill.className = 'sim-phase-pill';
-        if (this.runState === 'PAUSED') {
-          this.elPhasePill.classList.add('is-caution');
-        } else if (cls) {
-          this.elPhasePill.classList.add(cls);
-        }
+      // Determine assignment label strictly separate from flight simulation phase
+      let assignmentLabel = 'UNASSIGNED';
+      if (this.payload && this.payload.assignment && this.payload.drone) {
+        assignmentLabel = 'DRONE ASSIGNED';
+      } else if (this.payload && this.payload.delivery && this.payload.delivery.status) {
+        assignmentLabel = String(this.payload.delivery.status).replace(/_/g, ' ').toUpperCase();
       }
-      if (this.elPhasePillText) {
-        this.elPhasePillText.textContent = this.runState === 'PAUSED'
-          ? `PAUSED (${this.flightPhase})`
-          : this.flightPhase;
+
+      // Topbar pill rules:
+      // - Before simulation starts (initial load): show delivery assignment status (e.g. DRONE ASSIGNED)
+      // - When restarted: show PRE-FLIGHT
+      // - When running: show live simulation phase (e.g. TAKEOFF, CRUISE, APPROACHING, LANDING)
+      // - When paused: show PAUSED
+      // - When completed/arrived: show LANDED
+      let pillText = assignmentLabel;
+      let pillClass = 'sim-phase-pill';
+      if (this.runState === 'UNAVAILABLE') {
+        pillText = 'UNAVAILABLE';
+        pillClass += ' is-unavailable';
+      } else if (this.runState === 'PAUSED') {
+        pillText = 'PAUSED';
+        pillClass += ' is-caution';
+      } else if (this.runState === 'COMPLETED' || this.flightPhase === 'ARRIVED') {
+        pillText = 'LANDED';
+        pillClass += ' is-complete';
+      } else if (this.runState === 'RUNNING') {
+        pillText = this.flightPhase === 'APPROACHING DESTINATION' ? 'APPROACHING' : this.flightPhase;
+        if (cls) pillClass += ` ${cls}`;
+      } else if (this._wasRestarted) {
+        pillText = 'PRE-FLIGHT';
+      } else {
+        pillText = assignmentLabel;
+        pillClass += this.payload && this.payload.assignment ? ' is-assignment' : ' is-unavailable';
       }
-      if (this.elPhaseChip) this.elPhaseChip.textContent = this.runState === 'PAUSED' ? 'PAUSED' : this.flightPhase;
+
+      if (this.elPhasePill) this.elPhasePill.className = pillClass;
+      if (this.elPhasePillText) this.elPhasePillText.textContent = pillText;
+      if (this.elPhaseChip) this.elPhaseChip.textContent = this.runState === 'PAUSED' ? 'PAUSED' : (this.flightPhase === 'ARRIVED' ? 'LANDED' : this.flightPhase);
       if (this.elPhaseDesc) this.elPhaseDesc.textContent = desc;
     }
 
@@ -1279,8 +1678,11 @@
         }
         if (this.elRouteMeta) {
           this.elRouteMeta.textContent = route
-            ? `${route.waypoint_count} waypoints • ${route.algorithm_name}`
+            ? `${route.waypoint_count} points • ${route.algorithm_name}`
             : 'No saved route';
+        }
+        if (this.elRegionBadge) {
+          this.elRegionBadge.textContent = this.payload.region_label || 'Visakhapatnam, Andhra Pradesh';
         }
       }
 
@@ -1314,14 +1716,14 @@
       }
 
       this.elWpList.innerHTML = this.waypoints.map((wp) => {
-        const roleTag = wp.idx === 0 ? 'Pickup' : (wp.idx === this.waypoints.length - 1 ? 'Destination' : 'Intermediate');
+        const roleTag = wp.idx === 0 ? 'Pickup' : (wp.idx === this.waypoints.length - 1 ? 'Destination' : `Waypoint ${wp.idx}`);
         return (
           `<button type="button" class="lt-wp-item" data-wp-row-idx="${wp.idx}">` +
           `  <span class="lt-wp-left">` +
           `    <span class="lt-wp-code">${wp.label}</span>` +
           `    <span>` +
-          `      <div class="lt-wp-coords">${wp.lat.toFixed(5)}, ${wp.lon.toFixed(5)}</div>` +
-          `      <div class="lt-wp-sub">${roleTag} • Seq #${wp.seq} • ${wp.alt.toFixed(0)} m AGL</div>` +
+          `      <div class="lt-wp-coords" style="font-family:inherit;">${escapeHtml(wp.name)}</div>` +
+          `      <div class="lt-wp-sub">${wp.lat.toFixed(5)}, ${wp.lon.toFixed(5)} • ${roleTag} • ${wp.alt.toFixed(0)} m AGL</div>` +
           `    </span>` +
           `  </span>` +
           `  <span class="lt-wp-status" data-wp-status-idx="${wp.idx}">Upcoming</span>` +
@@ -1351,15 +1753,17 @@
       this.waypoints.forEach((wp) => {
         const isDone = this.flightPhase === 'ARRIVED' || wp.idx < reachedIdx;
         const isCurrent = this.flightPhase !== 'ARRIVED' && wp.idx === Math.min(reachedIdx, this.waypoints.length - 1);
+        const isNext = this.flightPhase !== 'ARRIVED' && wp.idx === Math.min(reachedIdx + 1, this.waypoints.length - 1) && wp.idx !== Math.min(reachedIdx, this.waypoints.length - 1);
 
         const row = this.elWpList ? this.elWpList.querySelector(`[data-wp-row-idx="${wp.idx}"]`) : null;
         const badge = this.elWpList ? this.elWpList.querySelector(`[data-wp-status-idx="${wp.idx}"]`) : null;
         if (row) {
           row.classList.toggle('is-done', isDone);
           row.classList.toggle('is-current', isCurrent);
+          row.classList.toggle('is-next', isNext);
         }
         if (badge) {
-          badge.textContent = isDone ? 'Arrived' : (isCurrent ? 'Current' : 'Upcoming');
+          badge.textContent = isDone ? 'Arrived' : (isCurrent ? 'Current' : (isNext ? 'Next' : 'Upcoming'));
         }
 
         const marker = this.waypointMarkers[wp.idx];
@@ -1367,6 +1771,14 @@
         if (dotEl) {
           dotEl.classList.toggle('is-done', isDone);
           dotEl.classList.toggle('is-current', isCurrent);
+          dotEl.classList.toggle('is-next', isNext);
+        }
+        const tip = marker && typeof marker.getTooltip === 'function' ? marker.getTooltip() : null;
+        const tipEl = tip && typeof tip.getElement === 'function' ? tip.getElement() : null;
+        if (tipEl) {
+          tipEl.classList.toggle('is-done', isDone);
+          tipEl.classList.toggle('is-current', isCurrent);
+          tipEl.classList.toggle('is-next', isNext);
         }
       });
     }

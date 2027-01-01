@@ -27,7 +27,7 @@
             <div class="logo-subtext">SMART DRONE DELIVERY</div>
           </div>
         </div>
-        <div class="mode-tag">{% if is_dev_session %}DEVELOPMENT MODE{% else %}ACADEMIC SIMULATION{% endif %}</div>
+        <div class="mode-tag">{% if public_demo_mode %}PUBLIC DEMONSTRATION{% elif is_dev_session %}DEVELOPMENT MODE{% else %}ACADEMIC SIMULATION{% endif %}</div>
       </div>
 
       <nav class="sidebar-nav">
@@ -51,6 +51,11 @@
         <a href="{{ url_for('analytics.delivery_monitor') }}" class="nav-link {% if request.endpoint and 'delivery_monitor' in request.endpoint %}active{% endif %}">
           <span class="nav-icon">📍</span>
           <span>Track Deliveries</span>
+        </a>
+
+        <a href="{{ url_for('emergency.dashboard') }}" class="nav-link {% if request.endpoint and 'emergency.' in request.endpoint %}active{% endif %}">
+          <span class="nav-icon">🚨</span>
+          <span>Emergency Management</span>
         </a>
 
         <a href="{{ url_for('delivery.list_requests') }}" class="nav-link {% if request.endpoint and 'delivery.list_requests' in request.endpoint %}active{% endif %}">
@@ -77,7 +82,17 @@
           <span>Payment History</span>
         </a>
 
-        {% if curr_user and curr_user.role == 'DEVELOPER' %}
+        {% if public_demo_mode %}
+        <div class="nav-section-title">Monitoring &amp; Analytics</div>
+        <a href="{{ url_for('dashboard.developer_dashboard') }}" class="nav-link {% if request.endpoint and 'developer_dashboard' in request.endpoint %}active{% endif %}">
+          <span class="nav-icon">🛠️</span>
+          <span>Developer Dashboard</span>
+        </a>
+        <a href="{{ url_for('analytics.index') }}" class="nav-link {% if request.endpoint and 'analytics.index' in request.endpoint %}active{% endif %}">
+          <span class="nav-icon">📈</span>
+          <span>Route Analytics</span>
+        </a>
+        {% elif curr_user and curr_user.role == 'DEVELOPER' %}
         <div class="nav-section-title">Developer Tools</div>
         <a href="{{ url_for('dashboard.developer_dashboard') }}" class="nav-link {% if request.endpoint and 'developer_dashboard' in request.endpoint %}active{% endif %}">
           <span class="nav-icon">🛠️</span>
@@ -125,12 +140,12 @@
         <div style="height: 8px;"></div>
         <div style="border-top: 1px solid rgba(248, 220, 229, 0.12); margin: 6px 14px;"></div>
 
-        <a href="#" class="nav-link" id="sidebarNotifLink" style="justify-content: space-between;">
+        <a href="{{ url_for('api_ext.notifications_page') }}" class="nav-link {% if request.endpoint and 'notifications_page' in request.endpoint %}active{% endif %}" id="sidebarNotifLink" style="justify-content: space-between;">
           <div style="display: flex; align-items: center; gap: 12px;">
             <span class="nav-icon">🔔</span>
             <span>Notifications</span>
           </div>
-          <span id="sidebarNotifBadge" style="background: #A52255; color: #FFFFFF; font-size: 0.7rem; font-weight: 800; border-radius: 9999px; padding: 2px 7px; min-width: 18px; text-align: center;">6</span>
+          <span id="sidebarNotifBadge" style="display: none; background: #A52255; color: #FFFFFF; font-size: 0.7rem; font-weight: 800; border-radius: 9999px; padding: 2px 7px; min-width: 18px; text-align: center;">0</span>
         </a>
 
         <a href="{{ url_for('dashboard.index') }}#support" class="nav-link">
@@ -167,7 +182,11 @@
         </div>
         
         <div class="user-profile-menu">
-          {% if is_dev_session %}
+          {% if public_demo_mode %}
+          <span id="demoModeIndicator" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9999px; background: #FCEBF0; border: 1px solid var(--color-border); color: var(--color-deep-wine); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;">
+            ✨ PUBLIC DEMONSTRATION
+          </span>
+          {% elif is_dev_session %}
           <span id="devModeIndicator" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9999px; background: #FFF3CD; border: 1px solid #E6C365; color: #6E4A00; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;">
             🛠️ DEVELOPMENT MODE
           </span>
@@ -177,9 +196,9 @@
           <div class="notification-wrapper" style="position: relative;">
             <button id="notifBellBtn" class="btn btn-outline btn-sm" style="position: relative; padding: 7px 11px; font-size: 1.05rem; border-radius: 50%; background: #FCEBF0; border: 1px solid var(--color-border); color: var(--color-deep-wine);" aria-label="Notifications">
               🔔
-              <span id="notifBadge" style="position: absolute; top: -5px; right: -5px; background: #861B49; color: #FFFFFF; border-radius: 50%; font-size: 0.65rem; font-weight: 800; padding: 2px 5px; min-width: 16px; text-align: center;">6</span>
+              <span id="notifBadge" style="display: none; position: absolute; top: -5px; right: -5px; background: #861B49; color: #FFFFFF; border-radius: 50%; font-size: 0.65rem; font-weight: 800; padding: 2px 5px; min-width: 16px; text-align: center;">0</span>
             </button>
-            <div id="notifDropdown" style="display: none; position: absolute; right: 0; top: 45px; width: 330px; background: #FFFFFF; border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); z-index: 1000; max-height: 400px; overflow-y: auto;">
+            <div id="notifDropdown" style="display: none; position: absolute; right: 0; top: 45px; width: 330px; background: #FFFFFF; border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); z-index: 1000; max-height: 420px; overflow-y: auto;">
               <div style="padding: 12px 16px; border-bottom: 1px solid var(--color-soft-blush); display: flex; justify-content: space-between; align-items: center; background: var(--color-soft-blush);">
                 <span style="font-weight: 800; font-size: 0.88rem; color: var(--color-deep-wine);">Notifications</span>
                 <button id="markAllReadBtn" style="background: none; border: none; font-size: 0.72rem; color: var(--color-rich-berry); cursor: pointer; font-weight: 700;">Mark all read</button>
@@ -187,24 +206,31 @@
               <div id="notifList" style="padding: 6px 0;">
                 <div style="padding: 14px; text-align: center; color: var(--color-text-secondary); font-size: 0.82rem;">No new notifications</div>
               </div>
+              <div style="padding: 9px 14px; border-top: 1px solid var(--color-soft-blush); text-align: center; background: #FFF5F7;">
+                <a href="{{ url_for('api_ext.notifications_page') }}" style="font-size: 0.78rem; font-weight: 800; color: var(--color-deep-wine); text-decoration: none;">
+                  View All Notifications &rarr;
+                </a>
+              </div>
             </div>
           </div>
 
           <!-- User Badge: Avatar + Name + Role -->
           <div class="user-badge">
-            <div class="user-avatar">{{ curr_user.full_name[0] if curr_user.full_name else 'U' }}</div>
+            <div class="user-avatar">{{ curr_user.full_name[0] if curr_user.full_name else 'D' }}</div>
             <div class="user-info">
               <span class="user-name">{{ curr_user.full_name }}</span>
-              <span class="user-role-pill">{{ curr_user.role }}</span>
+              <span class="user-role-pill">{% if public_demo_mode %}DEMO USER{% else %}{{ curr_user.role }}{% endif %}</span>
             </div>
           </div>
 
-          <!-- Sign Out Button -->
+          {% if not public_demo_mode %}
+          <!-- Sign Out Button (Hidden in Public Demonstration Mode) -->
           <form action="{{ url_for('auth.logout') }}" method="POST" style="margin: 0;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn-logout">Sign Out</button>
           </form>
-          {% else %}
+          {% endif %}
+          {% elif not public_demo_mode %}
           <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-sm">Sign In</a>
           {% endif %}
         </div>
@@ -307,13 +333,6 @@
         e.stopPropagation();
         dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
       });
-
-      if (sidebarNotifLink) {
-        sidebarNotifLink.addEventListener('click', function(e) {
-          e.preventDefault();
-          dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
-        });
-      }
 
       document.addEventListener('click', function(e) {
         if (!dropdown.contains(e.target) && e.target !== bellBtn) {

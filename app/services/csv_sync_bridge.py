@@ -72,9 +72,16 @@ def _ensure_session_listeners() -> None:
             storage = _resolve_storage(session)
             if storage is None:
                 return
-            dirty: set[str] = session.info.get("_csv_dirty_tables") or set()
+            dirty: set[str] = session.info.setdefault("_csv_dirty_tables", set())
+            for obj in list(session.new) + list(session.dirty) + list(session.deleted):
+                tbl = getattr(obj, "__table__", None)
+                if tbl is not None and tbl.name in storage.table_names:
+                    dirty.add(tbl.name)
             if not dirty:
                 return
+            # Flush pending ORM objects so conn.execute(select(table)) sees every row
+            if session.new or session.dirty or session.deleted:
+                session.flush()
 
             ordered = [t for t in storage.sorted_tables if t.name in dirty]
             with _BRIDGE_LOCK:

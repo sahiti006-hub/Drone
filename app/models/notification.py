@@ -8,17 +8,24 @@ from app.extensions import db
 class NotificationType(str, enum.Enum):
     DRONE_SEARCH = "DRONE_SEARCH"
     BOOKING_CONFIRMED = "BOOKING_CONFIRMED"
+    BOOKING_REJECTED = "BOOKING_REJECTED"
+    DRONE_ASSIGNED = "DRONE_ASSIGNED"
+    PAYMENT_INITIATED = "PAYMENT_INITIATED"
     PAYMENT_SUCCESS = "PAYMENT_SUCCESS"
     PAYMENT_FAILURE = "PAYMENT_FAILURE"
     WEATHER_WARNING = "WEATHER_WARNING"
     WEATHER_DETERIORATION = "WEATHER_DETERIORATION"
     DYNAMIC_REROUTING = "DYNAMIC_REROUTING"
+    DELIVERY_DISPATCHED = "DELIVERY_DISPATCHED"
+    DRONE_STARTED = "DRONE_STARTED"
     DELIVERY_DELAY = "DELIVERY_DELAY"
     EMERGENCY_DIVERSION = "EMERGENCY_DIVERSION"
     DELIVERY_COMPLETED = "DELIVERY_COMPLETED"
+    DELIVERY_RECOVERY = "DELIVERY_RECOVERY"
     BOOKING_CANCELLED = "BOOKING_CANCELLED"
     REFUND_INITIATED = "REFUND_INITIATED"
     REFUND_COMPLETED = "REFUND_COMPLETED"
+    SYSTEM = "SYSTEM"
 
 
 class Notification(db.Model):
@@ -65,6 +72,52 @@ class Notification(db.Model):
     booking = db.relationship("DroneBooking", back_populates="notifications")
     delivery_request = db.relationship("DeliveryRequest")
 
+    @property
+    def category(self) -> str:
+        t = (self.notification_type or "").upper()
+        if t.startswith("PAYMENT") or t.startswith("REFUND"):
+            return "PAYMENT"
+        if t.startswith("BOOKING"):
+            return "BOOKING"
+        if t.startswith("DRONE"):
+            return "DRONE"
+        if t.startswith("WEATHER") or "DIVERSION" in t or "REROUT" in t:
+            return "WEATHER"
+        if t.startswith("DELIVERY"):
+            return "DELIVERY"
+        return "SYSTEM"
+
+    @property
+    def action_url(self) -> str:
+        t = (self.notification_type or "").upper()
+        if t in ("PAYMENT_INITIATED", "PAYMENT_FAILURE") and self.booking_id:
+            return f"/payment/{self.booking_id}"
+        if t == "BOOKING_REJECTED":
+            return "/booking/new"
+        if self.booking_id and t in (
+            "BOOKING_CONFIRMED",
+            "PAYMENT_SUCCESS",
+            "BOOKING_CANCELLED",
+            "REFUND_INITIATED",
+            "REFUND_COMPLETED",
+        ):
+            return f"/booking/{self.booking_id}"
+        if self.delivery_request_id:
+            return f"/analytics/deliveries?delivery_id={self.delivery_request_id}"
+        if self.booking_id:
+            return f"/booking/{self.booking_id}"
+        return "/notifications"
+
+    @property
+    def reference_label(self) -> str:
+        if self.booking and self.booking.booking_reference:
+            return self.booking.booking_reference
+        if self.delivery_request_id:
+            return f"Delivery #{self.delivery_request_id}"
+        if self.booking_id:
+            return f"Booking #{self.booking_id}"
+        return "System"
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -73,6 +126,9 @@ class Notification(db.Model):
             "booking_id": self.booking_id,
             "delivery_request_id": self.delivery_request_id,
             "notification_type": self.notification_type,
+            "category": self.category,
+            "action_url": self.action_url,
+            "reference_label": self.reference_label,
             "title": self.title,
             "message": self.message,
             "severity": self.severity,

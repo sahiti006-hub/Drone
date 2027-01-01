@@ -1,0 +1,742 @@
+{% extends "base.html" %}
+
+{% block title %}Emergency Management & Safety Intelligence{% endblock %}
+{% block page_title %}🚨 Emergency Management & Safety{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+<style>
+  .em-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .em-header h1 {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+    margin: 0 0 4px 0;
+  }
+  .em-subtitle {
+    color: var(--color-text-secondary);
+    font-size: 0.9rem;
+    margin: 0;
+  }
+  .em-sim-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    background: #FEF5E7;
+    border: 1px solid #E6C365;
+    color: #7D4E00;
+    text-transform: uppercase;
+  }
+  .em-obs-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    background: var(--color-success-bg);
+    border: 1px solid #9AD8BE;
+    color: var(--color-success);
+    text-transform: uppercase;
+  }
+  .em-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 1200px) {
+    .em-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .em-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .em-kpi-card {
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 13px 15px;
+    box-shadow: var(--shadow-sm);
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .em-kpi-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-rich-berry);
+  }
+  .em-kpi-card.is-critical {
+    border-left: 4px solid var(--color-danger);
+    background: #FFF9FB;
+  }
+  .em-kpi-card.is-warn {
+    border-left: 4px solid var(--color-warning);
+  }
+  .em-kpi-card.is-ok {
+    border-left: 4px solid var(--color-success);
+  }
+  .em-kpi-val {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+    line-height: 1.15;
+  }
+  .em-kpi-lbl {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    margin-top: 3px;
+  }
+  .em-filter-bar {
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .em-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 145px;
+    flex: 1 1 145px;
+  }
+  .em-filter-group label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .em-filter-group select,
+  .em-filter-group input {
+    padding: 7px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    color: var(--color-text-main);
+    background: #FFF9FB;
+  }
+  .em-cockpit {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+    gap: 16px;
+    margin-bottom: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .em-cockpit { grid-template-columns: 1fr; }
+  }
+  .em-card {
+    background: var(--color-white);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    box-shadow: var(--shadow-sm);
+  }
+  .em-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .em-card-title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  #em-diversion-map {
+    width: 100%;
+    height: 410px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: #FCEBF0;
+  }
+  .em-map-controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .em-map-legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.74rem;
+    color: var(--color-text-secondary);
+    margin-top: 8px;
+  }
+  .em-legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .em-right-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .em-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+  .em-badge-ok { background: var(--color-success-bg); color: var(--color-success); border: 1px solid #9AD8BE; }
+  .em-badge-warn { background: var(--color-warning-bg); color: #8A5400; border: 1px solid #E6C365; }
+  .em-badge-bad { background: #FDE8EC; color: #A61C34; border: 1px solid #E7A1AE; }
+  .em-badge-info { background: var(--color-info-bg); color: var(--color-info); border: 1px solid #B5CBEB; }
+  .em-kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    font-size: 0.8rem;
+  }
+  .em-kv-item {
+    background: #FFF9FB;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 7px 9px;
+  }
+  .em-kv-label {
+    font-size: 0.68rem;
+    color: var(--color-text-secondary);
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .em-kv-val {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
+    margin-top: 1px;
+  }
+  .em-list {
+    margin: 8px 0 0 0;
+    padding-left: 18px;
+    font-size: 0.8rem;
+    color: var(--color-text-main);
+  }
+  .em-console-card {
+    border: 1px solid #E6C365;
+    background: linear-gradient(180deg, #FFFDF6 0%, #FFF9FB 100%);
+    margin-bottom: 18px;
+  }
+  .em-scenario-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  @media (max-width: 1100px) {
+    .em-scenario-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .em-scenario-grid { grid-template-columns: 1fr; }
+  }
+  .em-scenario-item {
+    background: #FFFFFF;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .em-scenario-item.is-active {
+    border-color: var(--color-danger);
+    box-shadow: 0 0 0 2px rgba(196, 62, 84, 0.14);
+    background: #FFF5F7;
+  }
+  .em-table-wrap {
+    overflow-x: auto;
+  }
+  .em-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+  .em-table th {
+    text-align: left;
+    padding: 9px 10px;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-deep-wine);
+    background: var(--color-soft-blush);
+    border-bottom: 1px solid var(--color-border);
+    white-space: nowrap;
+  }
+  .em-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    vertical-align: top;
+  }
+  .em-note-box {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.79rem;
+    background: var(--color-soft-blush);
+    border: 1px solid var(--color-border);
+    color: var(--color-deep-wine);
+  }
+  .em-modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(53, 21, 35, 0.5);
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .em-modal-backdrop.is-open { display: flex; }
+  .em-modal {
+    background: #FFFFFF;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    max-width: 680px;
+    width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 20px;
+    box-shadow: var(--shadow-lg);
+  }
+  .em-drone-icon {
+    width: 28px;
+    height: 28px;
+    background: var(--color-deep-wine);
+    border: 2px solid #FFFFFF;
+    border-radius: 50%;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    box-shadow: 0 3px 10px rgba(89, 13, 43, 0.45);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="em-header">
+  <div>
+    <h1>Emergency Management & Safety Intelligence</h1>
+    <p class="em-subtitle">
+      Software-based pre-flight safety gate, predictive battery &amp; weather risk monitoring, verified diversion mapping &amp; recovery evaluation.
+      <span class="em-sim-pill" style="margin-left: 6px;">SIMULATED TELEMETRY</span>
+    </p>
+  </div>
+  <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+    {% if scoped_deliveries %}
+    <label for="em-delivery-selector" style="font-size: 0.78rem; font-weight: 800; color: var(--color-deep-wine);">Active Delivery:</label>
+    <select id="em-delivery-selector" style="padding: 7px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: #FFFFFF; font-size: 0.85rem; color: var(--color-text-main); min-width: 260px; max-width: 380px;">
+      {% for d in scoped_deliveries %}
+      <option value="{{ d.id }}" {% if d.id == selected_delivery_id %}selected{% endif %}>
+        DR#{{ d.id }}{% if d.request_reference %} ({{ d.request_reference }}){% endif %} &mdash; {{ d.status }}
+      </option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <a href="{{ url_for('analytics.delivery_monitor') }}" class="btn btn-secondary btn-sm">📍 Track Deliveries</a>
+  </div>
+</div>
+
+<!-- 10 KPI Summary Cards -->
+<section class="em-kpi-grid" aria-label="Emergency summary metrics">
+  <div class="em-kpi-card {% if summary.active_emergencies > 0 %}is-critical{% else %}is-ok{% endif %}">
+    <div class="em-kpi-val" id="em-kpi-active">{{ summary.active_emergencies }}</div>
+    <div class="em-kpi-lbl">Active Emergencies</div>
+  </div>
+  <div class="em-kpi-card {% if summary.critical_alerts > 0 %}is-critical{% endif %}">
+    <div class="em-kpi-val" id="em-kpi-critical">{{ summary.critical_alerts }}</div>
+    <div class="em-kpi-lbl">Critical Alerts</div>
+  </div>
+  <div class="em-kpi-card {% if summary.drones_attention > 0 %}is-warn{% endif %}">
+    <div class="em-kpi-val" id="em-kpi-drones">{{ summary.drones_attention }}</div>
+    <div class="em-kpi-lbl">Drones Needing Attention</div>
+  </div>
+  <div class="em-kpi-card">
+    <div class="em-kpi-val" id="em-kpi-battery">{{ summary.battery_risk }}</div>
+    <div class="em-kpi-lbl">Battery Risk</div>
+  </div>
+  <div class="em-kpi-card">
+    <div class="em-kpi-val" id="em-kpi-weather">{{ summary.weather_risk }}</div>
+    <div class="em-kpi-lbl">Weather Risk</div>
+  </div>
+  <div class="em-kpi-card">
+    <div class="em-kpi-val" id="em-kpi-diversions">{{ summary.diversions }}</div>
+    <div class="em-kpi-lbl">Diversions</div>
+  </div>
+  <div class="em-kpi-card">
+    <div class="em-kpi-val" id="em-kpi-landings">{{ summary.emergency_landings }}</div>
+    <div class="em-kpi-lbl">Emergency Landings</div>
+  </div>
+  <div class="em-kpi-card">
+    <div class="em-kpi-val" id="em-kpi-rtb">{{ summary.rtb_events }}</div>
+    <div class="em-kpi-lbl">RTB Events</div>
+  </div>
+  <div class="em-kpi-card is-ok">
+    <div class="em-kpi-val" id="em-kpi-resolved">{{ summary.resolved_incidents }}</div>
+    <div class="em-kpi-lbl">Resolved Incidents</div>
+  </div>
+  <div class="em-kpi-card">
+    <div class="em-kpi-val" id="em-kpi-total">{{ summary.total_incidents }}</div>
+    <div class="em-kpi-lbl">Total Incidents</div>
+  </div>
+</section>
+
+<!-- Filter Bar -->
+<form method="GET" action="{{ url_for('emergency.dashboard') }}" class="em-filter-bar" aria-label="Filter emergency incidents">
+  <div class="em-filter-group">
+    <label for="f-severity">Severity</label>
+    <select id="f-severity" name="severity">
+      <option value="ALL" {% if filters.severity == 'ALL' %}selected{% endif %}>All Severities</option>
+      <option value="CRITICAL" {% if filters.severity == 'CRITICAL' %}selected{% endif %}>CRITICAL</option>
+      <option value="HIGH" {% if filters.severity == 'HIGH' %}selected{% endif %}>HIGH</option>
+      <option value="MEDIUM" {% if filters.severity == 'MEDIUM' %}selected{% endif %}>MEDIUM</option>
+      <option value="LOW" {% if filters.severity == 'LOW' %}selected{% endif %}>LOW</option>
+    </select>
+  </div>
+  <div class="em-filter-group">
+    <label for="f-category">Emergency Category</label>
+    <select id="f-category" name="category">
+      <option value="ALL" {% if filters.category == 'ALL' %}selected{% endif %}>All Categories</option>
+      {% for key, meta in emergency_types.items() %}
+      <option value="{{ key }}" {% if filters.category == key %}selected{% endif %}>{{ meta.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="em-filter-group">
+    <label for="f-drone">Drone</label>
+    <select id="f-drone" name="drone">
+      <option value="ALL" {% if filters.drone == 'ALL' %}selected{% endif %}>All Drones</option>
+      {% for code in data.drone_codes %}
+      <option value="{{ code }}" {% if filters.drone == code %}selected{% endif %}>{{ code }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="em-filter-group">
+    <label for="f-delivery">Delivery ID</label>
+    <input id="f-delivery" name="delivery_id" type="number" min="1" placeholder="e.g. 66" value="{{ filters.delivery_id }}">
+  </div>
+  <div style="display: flex; gap: 8px;">
+    <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+    <a href="{{ url_for('emergency.dashboard') }}" class="btn btn-secondary btn-sm">Reset</a>
+  </div>
+</form>
+
+<!-- Active Scenario Evaluation Banner (updated dynamically per scenario) -->
+<section id="em-scenario-eval-panel" class="em-card" style="display:none; margin-bottom:16px; border:2px solid var(--color-danger); background:linear-gradient(180deg, #FFF5F7 0%, #FFFFFF 100%);" aria-label="Active scenario evaluation">
+  <div class="em-card-head" style="margin-bottom:10px;">
+    <div class="em-card-title" style="font-size:1.05rem;">
+      🎯 Active Scenario Evaluation: <span id="em-se-title" style="color:var(--color-burgundy);">—</span>
+      <span class="em-sim-pill">SIMULATED</span>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="em-se-decision" class="em-status-badge em-badge-bad">—</span>
+      <button type="button" id="em-se-reset-btn" class="btn btn-secondary btn-sm">↺ Clear Active Scenario</button>
+    </div>
+  </div>
+  <div id="em-se-strategy" style="font-size:0.86rem; font-weight:800; color:var(--color-deep-wine); margin-bottom:8px;"></div>
+  <div id="em-se-findings" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-bottom:8px;"></div>
+  <div id="em-se-rationale" style="font-size:0.8rem; color:var(--color-text-secondary);"></div>
+</section>
+
+<!-- Main 2-Column Cockpit: Diversion Map + Live Safety Cards -->
+<section class="em-cockpit">
+  <!-- Left: Emergency Landing & Diversion Map -->
+  <div class="em-card">
+    <div class="em-card-head">
+      <div class="em-card-title">🗺️ Emergency Landing &amp; Diversion Map</div>
+      <span id="em-decision-badge" class="em-status-badge em-badge-info">
+        {{ initial_map_data.options.decision.replace('_', ' ') if initial_map_data else 'NO DELIVERY SELECTED' }}
+      </span>
+    </div>
+    <div id="em-diversion-map" aria-label="Emergency diversion interactive map"></div>
+    <div class="em-map-controls">
+      <button type="button" id="em-btn-animate" class="btn btn-primary btn-sm">▶ Animate RTB / Diversion</button>
+      <button type="button" id="em-btn-stop" class="btn btn-secondary btn-sm">⏹ Stop</button>
+      <button type="button" id="em-btn-fit-route" class="btn btn-secondary btn-sm">Focus Route</button>
+      <button type="button" id="em-btn-fit-sites" class="btn btn-secondary btn-sm">Show All Verified Sites</button>
+      <span id="em-anim-status" style="font-size: 0.78rem; color: var(--color-text-secondary); font-weight: 700;"></span>
+    </div>
+    <div class="em-map-legend">
+      <span><span class="em-legend-dot" style="background: #16845B;"></span>Pickup / Verified Feasible Site</span>
+      <span><span class="em-legend-dot" style="background: #861B49;"></span>Planned Route / Drone</span>
+      <span><span class="em-legend-dot" style="background: #567DBB;"></span>RTB Dashed Path</span>
+      <span><span class="em-legend-dot" style="background: #D58A27;"></span>Detour / Diversion Path</span>
+      <span><span class="em-legend-dot" style="background: #C43E54;"></span>Blocked / Hazard / Out-of-Range</span>
+    </div>
+    <div id="em-decision-rationale" class="em-note-box">
+      {% if initial_map_data %}
+        <strong>Decision Rationale:</strong> {{ initial_map_data.options.rationale }}
+      {% else %}
+        Select a delivery to inspect verified safe landing sites and diversion feasibility.
+      {% endif %}
+    </div>
+    <div id="em-sites-table-wrap" style="margin-top: 10px; font-size: 0.78rem;"></div>
+  </div>
+
+  <!-- Right: Pre-Flight + Battery + Weather + Simulated Health -->
+  <div class="em-right-stack">
+    <!-- Pre-Flight Safety Gate -->
+    <div class="em-card">
+      <div class="em-card-head">
+        <div class="em-card-title">✅ Pre-Flight Safety Gate</div>
+        <span id="em-pf-badge" class="em-status-badge {% if initial_preflight and initial_preflight.approved %}em-badge-ok{% else %}em-badge-bad{% endif %}">
+          {% if initial_preflight %}{{ 'APPROVED' if initial_preflight.approved else 'DISPATCH BLOCKED' }}{% else %}N/A{% endif %}
+        </span>
+      </div>
+      <div id="em-pf-body" style="font-size: 0.8rem;">
+        {% if initial_preflight %}
+          {% if initial_preflight.blocking_reasons %}
+            <strong style="color: var(--color-danger);">Blocking Reasons:</strong>
+            <ul class="em-list">{% for r in initial_preflight.blocking_reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if initial_preflight.warnings %}
+            <strong style="color: #8A5400;">Warnings:</strong>
+            <ul class="em-list">{% for w in initial_preflight.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if initial_preflight.approved and not initial_preflight.warnings %}
+            <div style="color: var(--color-success); font-weight: 700;">All mandatory pre-flight checks passed (simulated telemetry).</div>
+          {% endif %}
+          <div style="margin-top: 8px; color: var(--color-text-secondary);">
+            Verified landing sites in DB: <strong>{{ initial_preflight.verified_landing_sites_count }}</strong>
+          </div>
+        {% else %}
+          No delivery selected.
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Predictive Battery Intelligence -->
+    <div class="em-card">
+      <div class="em-card-head">
+        <div class="em-card-title">🔋 Predictive Battery Intelligence</div>
+        <span class="em-sim-pill">SIMULATED</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+        <span id="em-batt-status" class="em-status-badge em-badge-ok">-</span>
+        <span id="em-batt-rtb" class="em-status-badge em-badge-info">Safe Return: -</span>
+      </div>
+      <div class="em-kv-grid" id="em-batt-grid">
+        <div class="em-kv-item"><div class="em-kv-label">Initial Battery</div><div class="em-kv-val" id="em-b-pct">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Available / Cap</div><div class="em-kv-val" id="em-b-wh">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Outbound Energy</div><div class="em-kv-val" id="em-b-out">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Return + 15% Reserve</div><div class="em-kv-val" id="em-b-res">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Total Required</div><div class="em-kv-val" id="em-b-req">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Est. Duration</div><div class="em-kv-val" id="em-b-dur">-</div></div>
+      </div>
+    </div>
+
+    <!-- Live Weather Risk Monitoring -->
+    <div class="em-card">
+      <div class="em-card-head">
+        <div class="em-card-title">🌦️ Live Weather Risk</div>
+        <span id="em-wx-source" class="em-sim-pill">SIMULATED</span>
+      </div>
+      <div style="margin-bottom: 8px;">
+        <span id="em-wx-level" class="em-status-badge em-badge-ok">-</span>
+        <span id="em-wx-summary" style="font-size: 0.78rem; color: var(--color-text-secondary); margin-left: 6px;"></span>
+      </div>
+      <div class="em-kv-grid">
+        <div class="em-kv-item"><div class="em-kv-label">Wind Speed</div><div class="em-kv-val" id="em-w-wind">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Gusts</div><div class="em-kv-val" id="em-w-gust">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Rainfall</div><div class="em-kv-val" id="em-w-rain">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Visibility</div><div class="em-kv-val" id="em-w-vis">-</div></div>
+      </div>
+    </div>
+
+    <!-- Drone Health Monitoring -->
+    <div class="em-card">
+      <div class="em-card-head">
+        <div class="em-card-title">🩺 Drone Health Telemetry</div>
+        <span class="em-sim-pill">SIMULATED</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <span id="em-health-status" class="em-status-badge em-badge-ok">-</span>
+        <span id="em-health-drone" style="font-size: 0.78rem; font-weight: 800; color: var(--color-deep-wine);">-</span>
+      </div>
+      <div class="em-kv-grid">
+        <div class="em-kv-item"><div class="em-kv-label">Motor Health</div><div class="em-kv-val" id="em-h-motor">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Propeller Cond.</div><div class="em-kv-val" id="em-h-prop">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Vibration</div><div class="em-kv-val" id="em-h-vib">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Temperature</div><div class="em-kv-val" id="em-h-temp">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">GPS Signal</div><div class="em-kv-val" id="em-h-gps">-</div></div>
+        <div class="em-kv-item"><div class="em-kv-label">Comms / Stability</div><div class="em-kv-val" id="em-h-comms">-</div></div>
+      </div>
+      <div id="em-health-faults" style="margin-top: 8px; font-size: 0.78rem; color: var(--color-danger); font-weight: 700;"></div>
+    </div>
+  </div>
+</section>
+
+{% if can_dev_test and not is_production %}
+<!-- Development-Only Emergency Simulation Testing Console -->
+<section class="em-card em-console-card" aria-label="Emergency simulation testing console">
+  <div class="em-card-head">
+    <div class="em-card-title">🧪 Emergency Simulation Testing Console <span class="em-sim-pill">DEV-ONLY &bull; SIMULATED</span></div>
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <button type="button" id="em-btn-reset-all" class="btn btn-secondary btn-sm">↺ Reset All Scenarios</button>
+    </div>
+  </div>
+  <p style="font-size: 0.8rem; color: var(--color-text-secondary); margin: 0;">
+    Injects isolated, in-memory <strong>SIMULATED</strong> fault scenarios to test safety gates, battery/weather classification, and emergency decisioning.
+    Strictly disabled in production/Vercel (<code>403</code>). Never modifies unrelated deliveries, initiates payments, or alters real hardware.
+  </p>
+  <div id="em-active-scenarios-bar" style="margin-top: 8px; font-size: 0.78rem;"></div>
+  <div class="em-scenario-grid" id="em-scenario-grid">
+    {% set active_keys = data.active_scenarios | map(attribute='key') | list %}
+    {% for key, sc in dev_scenarios.items() %}
+    <div class="em-scenario-item {% if key in active_keys %}is-active{% endif %}" data-scenario-key="{{ key }}">
+      <div>
+        <div style="font-weight: 800; font-size: 0.84rem; color: var(--color-deep-wine);">{{ sc.label }}</div>
+        <div style="font-size: 0.73rem; color: var(--color-text-secondary); margin-top: 2px;">{{ sc.description }}</div>
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <button type="button" class="btn btn-primary btn-sm em-btn-sim-run" data-key="{{ key }}">Simulate &amp; Evaluate</button>
+        <button type="button" class="btn btn-secondary btn-sm em-btn-sim-reset" data-key="{{ key }}">Reset</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Incident History Table -->
+<section class="em-card" aria-label="Emergency incident history">
+  <div class="em-card-head">
+    <div class="em-card-title">📋 Incident History &amp; Operator Audit Trail</div>
+    <span style="font-size: 0.78rem; color: var(--color-text-secondary);">{{ incidents|length }} record(s)</span>
+  </div>
+  <div class="em-table-wrap">
+    <table class="em-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Delivery</th>
+          <th>Type</th>
+          <th>Severity</th>
+          <th>Decision</th>
+          <th>Drone</th>
+          <th>Rationale</th>
+          <th>Origin</th>
+          <th>Status</th>
+          <th>Timestamp</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="em-incidents-tbody">
+        {% if incidents %}
+          {% for inc in incidents %}
+          <tr>
+            <td><strong>#{{ inc.id }}</strong></td>
+            <td><a href="{{ url_for('analytics.delivery_monitor', delivery_id=inc.delivery_request_id) }}" style="color: var(--color-deep-wine); font-weight: 700;">DR#{{ inc.delivery_request_id }}</a></td>
+            <td><strong>{{ inc.scenario_label or inc.emergency_type.replace('_', ' ') }}</strong></td>
+            <td>
+              <span class="em-status-badge {% if inc.severity == 'CRITICAL' %}em-badge-bad{% elif inc.severity == 'HIGH' %}em-badge-warn{% else %}em-badge-info{% endif %}">
+                {{ inc.severity }}
+              </span>
+            </td>
+            <td><strong>{{ inc.decision.replace('_', ' ') }}</strong></td>
+            <td>{{ inc.drone_code }}</td>
+            <td style="max-width: 260px;">{{ inc.rationale }}</td>
+            <td>
+              {% if inc.is_simulated %}
+                <span class="em-sim-pill">SIMULATED</span>
+              {% else %}
+                <span class="em-status-badge em-badge-bad">OPERATIONAL</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if inc.resolved %}
+                <span class="em-status-badge em-badge-ok">RESOLVED</span>
+              {% else %}
+                <span class="em-status-badge em-badge-warn">ACTIVE</span>
+              {% endif %}
+            </td>
+            <td style="white-space: nowrap;">{{ inc.created_at }}</td>
+            <td style="white-space: nowrap;">
+              {% if can_operate or can_dev_test %}
+              <button type="button" class="btn btn-secondary btn-sm em-btn-reassign" data-delivery-id="{{ inc.delivery_request_id }}">Reassign Plan</button>
+              {% endif %}
+              {% if can_operate and not inc.resolved %}
+              <button type="button" class="btn btn-primary btn-sm em-btn-resolve" data-id="{{ inc.id }}">Resolve</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="11" style="text-align: center; padding: 24px; color: var(--color-text-secondary);">
+              No emergency incidents recorded for the selected filters.
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Reassignment Feasibility Modal -->
+<div class="em-modal-backdrop" id="em-reassign-modal" role="dialog" aria-modal="true" aria-labelledby="em-modal-title">
+  <div class="em-modal">
+    <div class="em-card-head">
+      <div class="em-card-title" id="em-modal-title">🔄 Replacement Drone Feasibility Plan</div>
+      <button type="button" id="em-modal-close" class="btn btn-secondary btn-sm">&times; Close</button>
+    </div>
+    <div id="em-modal-body" style="font-size: 0.85rem;">Loading feasibility evaluation...</div>
+  </div>
+</div>
+
+<script id="em-initial-data" type="application/json">
+{{ {
+  "selected_delivery_id": selected_delivery_id,
+  "map_data": initial_map_data,
+  "preflight": initial_preflight,
+  "active_scenarios": data.active_scenarios,
+  "can_operate": can_operate,
+  "can_dev_test": can_dev_test
+} | tojson }}
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='js/emergency_management.js', v='em-2') }}"></script>
+{% endblock %}

@@ -13,8 +13,9 @@ def app():
 
 
 @pytest.fixture(scope="function", autouse=True)
-def clean_db(app):
+def clean_db(app, monkeypatch):
     """Ensure each test runs with a clean, isolated database and fresh session."""
+    monkeypatch.setenv("PUBLIC_DEMO_MODE", "0")
     AuthService.clear_all_failures()
     app.config["WTF_CSRF_ENABLED"] = False
     with app.app_context():

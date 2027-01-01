@@ -124,10 +124,13 @@ def search_drones():
 @booking_bp.route("/quote/<int:quote_id>", methods=["GET"])
 @login_required
 def get_quote_details(quote_id: int):
-    """Retrieve detailed itemized price quote."""
+    """Retrieve detailed itemized price quote (scoped to requester or privileged roles)."""
+    user = AuthService.get_current_user()
     quote = db.session.get(DroneQuote, quote_id)
     if not quote:
         return jsonify({"status": "error", "message": f"Quote #{quote_id} not found."}), 404
+    if user.role == UserRole.REQUESTER.value and quote.requester_id != user.id:
+        abort(403)
 
     return jsonify({"status": "success", "quote": quote.to_dict()}), 200
 
@@ -137,6 +140,12 @@ def get_quote_details(quote_id: int):
 def confirm_booking():
     """Atomically confirm booking, acquire concurrency locks on drone, and return booking reference."""
     user = AuthService.get_current_user()
+    if getattr(user, "is_dev_session", False) and user.role == "DEVELOPER":
+        msg = "Temporary developer sessions are read-only and cannot reserve drones or create bookings."
+        if request.is_json:
+            return jsonify({"status": "error", "message": msg}), 403
+        flash(msg, "warning")
+        return redirect(url_for("booking.new_booking"))
     data = request.get_json(silent=True) or request.form
 
     try:
@@ -183,8 +192,16 @@ def confirm_booking():
             special_instructions=special_instructions,
         )
 
+        payment_url = url_for("api_ext.payment_page", booking_id=booking.id)
+        booking_url = url_for("booking.view_booking", booking_id=booking.id)
+        track_url = (
+            url_for("analytics.delivery_monitor", delivery_id=booking.delivery_request_id)
+            if booking.delivery_request_id
+            else url_for("analytics.delivery_monitor")
+        )
+
         flash(
-            f"Drone booking confirmed successfully! Reference: {booking.booking_reference}. Please proceed to payment.",
+            f"Drone reserved for booking {booking.booking_reference}. Please complete payment to confirm dispatch.",
             "success",
         )
 
@@ -193,10 +210,14 @@ def confirm_booking():
                 "status": "success",
                 "booking_id": booking.id,
                 "booking_reference": booking.booking_reference,
-                "redirect_url": url_for("booking.view_booking", booking_id=booking.id),
+                "delivery_request_id": booking.delivery_request_id,
+                "track_url": track_url,
+                "booking_url": booking_url,
+                "payment_url": payment_url,
+                "redirect_url": payment_url,
             }), 201
 
-        return redirect(url_for("booking.view_booking", booking_id=booking.id))
+        return redirect(payment_url)
 
     except ConcurrencyLockError as e:
         if request.is_json:
@@ -205,7 +226,7 @@ def confirm_booking():
         return redirect(url_for("booking.new_booking"))
     except (InfeasibleBookingError, QuoteExpiredError, DroneAvailabilityError) as e:
         if request.is_json:
-            return jsonify({"status": "error", "message": str(e)}), 400
+            return jsonify({"status": "unavailable", "message": str(e)}), 400
         flash(str(e), "danger")
         return redirect(url_for("booking.new_booking"))
     except Exception as e:
@@ -218,7 +239,7 @@ def confirm_booking():
 @booking_bp.route("/<int:booking_id>", methods=["GET"])
 @login_required
 def view_booking(booking_id: int):
-    """View real-time booking cockpit, live telemetry HUD, route, and payment status."""
+    """View booking confirmation summary, payment status, timeline, and Track Your Delivery link."""
     user = AuthService.get_current_user()
     booking = db.session.get(DroneBooking, booking_id)
     if not booking:
@@ -265,36 +286,46 @@ def process_payment(booking_id: int):
 
     data = request.get_json(silent=True) or request.form
     payment_method = data.get("payment_method", "SIMULATED_UPI")
+    idem_key = data.get("idempotency_key") or None
     simulate_fail = str(data.get("simulate_failure", "false")).lower() in ("true", "1", "yes")
+    if getattr(user, "is_dev_session", False) and user.role == "DEVELOPER":
+        if request.is_json:
+            return jsonify({"status": "error", "message": "Read-only developer sessions cannot execute payments."}), 403
+        flash("Read-only developer sessions cannot execute payments.", "warning")
+        return redirect(url_for("api_ext.payment_page", booking_id=booking.id))
 
     try:
         txn = PaymentService.process_payment(
             booking_id=booking.id,
             payment_method=payment_method,
+            idempotency_key=idem_key,
             simulate_failure=simulate_fail,
         )
 
         if txn.payment_status == "PAID":
             flash(
-                f"Simulated payment of ₹{float(txn.final_amount):.2f} processed successfully! Reference: {txn.transaction_reference}.",
+                "Payment successful! Your booking is confirmed and your delivery is ready for tracking.",
                 "success",
             )
+            dest_url = url_for("booking.view_booking", booking_id=booking.id)
         else:
-            flash(f"Payment failed: {txn.reason_for_adjustment}. Please retry.", "danger")
+            flash(f"Payment failed: {txn.reason_for_adjustment or 'Gateway declined.'} Please retry.", "danger")
+            dest_url = url_for("api_ext.payment_page", booking_id=booking.id)
 
         if request.is_json:
             return jsonify({
                 "status": "success" if txn.payment_status == "PAID" else "failed",
                 "transaction": txn.to_dict(),
+                "redirect_url": dest_url,
             }), 200
 
-        return redirect(url_for("booking.view_booking", booking_id=booking.id))
+        return redirect(dest_url)
 
     except (PaymentServiceError, InvalidPaymentStateError) as e:
         if request.is_json:
             return jsonify({"status": "error", "message": str(e)}), 400
         flash(str(e), "danger")
-        return redirect(url_for("booking.view_booking", booking_id=booking.id))
+        return redirect(url_for("api_ext.payment_page", booking_id=booking.id))
 
 
 @booking_bp.route("/<int:booking_id>/cancel", methods=["POST"])

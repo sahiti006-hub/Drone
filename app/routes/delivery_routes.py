@@ -182,6 +182,9 @@ def view_detail(request_id: int):
     activities = req.activities.all()
     booking = req.booking
     routes = req.routes.all()
+    from app.services.delivery_recovery_service import DeliveryRecoveryService
+    recovery_info = DeliveryRecoveryService.diagnose_delivery(req)
+    recovery_history = DeliveryRecoveryService.get_recovery_history(req.id)
 
     return render_template(
         "delivery/detail.html",
@@ -191,6 +194,8 @@ def view_detail(request_id: int):
         booking=booking,
         routes=routes,
         category_meta=req.cargo_category_meta,
+        recovery_info=recovery_info,
+        recovery_history=recovery_history,
     )
 
 

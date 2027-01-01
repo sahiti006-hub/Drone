@@ -8,8 +8,11 @@ from app.extensions import db
 
 class PaymentStatus(str, enum.Enum):
     PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
     PAID = "PAID"
+    SUCCESS = "SUCCESS"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
     REFUND_PENDING = "REFUND_PENDING"
     PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED"
     REFUNDED = "REFUNDED"
@@ -93,6 +96,13 @@ class PaymentTransaction(db.Model):
     requester = db.relationship("User")
     refunds = db.relationship("RefundTransaction", back_populates="payment_transaction", lazy="dynamic")
 
+    @property
+    def display_status(self) -> str:
+        """Canonical UI label keeping PAID DB status compatible with SUCCESS terminology."""
+        if self.payment_status == PaymentStatus.PAID.value:
+            return "SUCCESS"
+        return self.payment_status
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -106,6 +116,7 @@ class PaymentTransaction(db.Model):
             "refund_amount": float(self.refund_amount),
             "payment_method": self.payment_method,
             "payment_status": self.payment_status,
+            "display_status": self.display_status,
             "gateway_response_code": self.gateway_response_code,
             "reason_for_adjustment": self.reason_for_adjustment,
             "paid_at": self.paid_at.isoformat() if self.paid_at else None,

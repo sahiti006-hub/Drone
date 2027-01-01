@@ -14,22 +14,73 @@ api_ext_bp = Blueprint("api_ext", __name__)
 
 
 # ==============================================================================
-# IN-APP NOTIFICATIONS API
+# IN-APP NOTIFICATIONS CENTER & API
 # ==============================================================================
+
+@api_ext_bp.route("/notifications", methods=["GET"])
+@login_required
+def notifications_page():
+    """Full Notifications Center page with category/read filters and persisted alerts."""
+    user = AuthService.get_current_user()
+    status_filter = request.args.get("status", "all").strip().lower()
+    category_filter = request.args.get("category", "ALL").strip().upper()
+
+    unread_only = status_filter == "unread"
+    read_only = status_filter == "read"
+
+    notifications = NotificationService.get_notifications_for_user(
+        user_id=user.id,
+        user_role=user.role,
+        limit=100,
+        unread_only=unread_only,
+        read_only=read_only,
+        category=category_filter if category_filter != "ALL" else None,
+    )
+    all_scoped = NotificationService.get_notifications_for_user(
+        user_id=user.id,
+        user_role=user.role,
+        limit=200,
+    )
+    unread_count = NotificationService.get_unread_count(user_id=user.id, user_role=user.role)
+    category_counts = {"ALL": len(all_scoped)}
+    for n in all_scoped:
+        category_counts[n.category] = category_counts.get(n.category, 0) + 1
+
+    return render_template(
+        "notifications/index.html",
+        current_user=user,
+        notifications=notifications,
+        unread_count=unread_count,
+        total_count=len(all_scoped),
+        status_filter=status_filter,
+        category_filter=category_filter,
+        category_counts=category_counts,
+    )
+
 
 @api_ext_bp.route("/api/notifications", methods=["GET"])
 @login_required
 def get_notifications():
-    """Retrieve recent notifications and unread count for current user."""
+    """Retrieve recent notifications and unread count scoped strictly to current user/role."""
     user = AuthService.get_current_user()
-    limit = int(request.args.get("limit", 20))
+    try:
+        limit = int(request.args.get("limit", 20))
+    except (ValueError, TypeError):
+        limit = 20
     unread_only = request.args.get("unread_only", "false").lower() == "true"
+    status_arg = request.args.get("status", "").lower()
+    if status_arg == "unread":
+        unread_only = True
+    read_only = status_arg == "read"
+    category = request.args.get("category", "ALL").upper()
 
     notifications = NotificationService.get_notifications_for_user(
         user_id=user.id,
         user_role=user.role,
         limit=limit,
         unread_only=unread_only,
+        read_only=read_only,
+        category=category if category != "ALL" else None,
     )
     unread_count = NotificationService.get_unread_count(user_id=user.id, user_role=user.role)
 
@@ -43,10 +94,32 @@ def get_notifications():
 @api_ext_bp.route("/api/notifications/<int:notification_id>/read", methods=["POST"])
 @login_required
 def mark_notification_read(notification_id: int):
-    """Mark single notification as read."""
+    """Mark single notification as read (strictly scoped to owner/matching role)."""
     user = AuthService.get_current_user()
-    success = NotificationService.mark_as_read(notification_id=notification_id, user_id=user.id)
-    return jsonify({"status": "success" if success else "not_found"}), 200
+    success = NotificationService.mark_as_read(notification_id=notification_id, user_id=user.id, user_role=user.role)
+    unread_count = NotificationService.get_unread_count(user_id=user.id, user_role=user.role)
+    return jsonify({"status": "success" if success else "not_found", "unread_count": unread_count}), (200 if success else 404)
+
+
+@api_ext_bp.route("/api/notifications/<int:notification_id>/unread", methods=["POST"])
+@login_required
+def mark_notification_unread(notification_id: int):
+    """Mark single notification as unread (strictly scoped)."""
+    user = AuthService.get_current_user()
+    success = NotificationService.mark_as_unread(notification_id=notification_id, user_id=user.id, user_role=user.role)
+    unread_count = NotificationService.get_unread_count(user_id=user.id, user_role=user.role)
+    return jsonify({"status": "success" if success else "not_found", "unread_count": unread_count}), (200 if success else 404)
+
+
+@api_ext_bp.route("/api/notifications/<int:notification_id>", methods=["DELETE"])
+@api_ext_bp.route("/api/notifications/<int:notification_id>/delete", methods=["POST"])
+@login_required
+def delete_notification(notification_id: int):
+    """Delete/dismiss a notification owned by the current user."""
+    user = AuthService.get_current_user()
+    success = NotificationService.delete_notification(notification_id=notification_id, user_id=user.id, user_role=user.role)
+    unread_count = NotificationService.get_unread_count(user_id=user.id, user_role=user.role)
+    return jsonify({"status": "success" if success else "forbidden", "unread_count": unread_count}), (200 if success else 403)
 
 
 @api_ext_bp.route("/api/notifications/read-all", methods=["POST"])
@@ -55,7 +128,119 @@ def mark_all_notifications_read():
     """Mark all notifications as read for current user."""
     user = AuthService.get_current_user()
     count = NotificationService.mark_all_as_read(user_id=user.id, user_role=user.role)
-    return jsonify({"status": "success", "marked_read_count": count}), 200
+    return jsonify({"status": "success", "marked_read_count": count, "unread_count": 0}), 200
+
+
+# ==============================================================================
+# DEDICATED PAYMENT CHECKOUT PAGE (/payment/<booking_id>)
+# ==============================================================================
+
+@api_ext_bp.route("/payment/<int:booking_id>", methods=["GET"])
+@login_required
+def payment_page(booking_id: int):
+    """Dedicated booking payment checkout page (local development payment simulator)."""
+    from flask import abort, current_app
+    from app.models.drone_booking import DroneBooking
+    from app.models.payment_transaction import PaymentMethod
+    from app.services.payment_service import PaymentService
+
+    user = AuthService.get_current_user()
+    booking = db.session.get(DroneBooking, booking_id)
+    if not booking:
+        abort(404)
+
+    if user.role == UserRole.REQUESTER.value and booking.requester_id != user.id:
+        abort(403)
+
+    invoice = PaymentService.generate_invoice(booking.id)
+    payments = booking.payment_transactions.order_by(db.desc("created_at")).all()
+    is_dev_sim = current_app.config.get("ENV") != "production"
+    is_dev_readonly = getattr(user, "is_dev_session", False) and user.role == "DEVELOPER"
+    payment_allowed, payment_block_reason = PaymentService.validate_payment_eligibility(booking)
+    if is_dev_readonly and payment_allowed:
+        payment_allowed = False
+        payment_block_reason = "Temporary developer sessions are read-only and cannot execute payments."
+    can_pay = bool(payment_allowed and not is_dev_readonly)
+    return render_template(
+        "payment/checkout.html",
+        current_user=user,
+        booking=booking,
+        quote=booking.quote,
+        latest_payment=booking.latest_payment,
+        payments=payments,
+        invoice=invoice,
+        payment_methods=[m.value for m in PaymentMethod],
+        is_dev_sim=is_dev_sim,
+        can_pay=can_pay,
+        payment_allowed=payment_allowed,
+        payment_block_reason=payment_block_reason,
+    )
+
+
+@api_ext_bp.route("/payment/<int:booking_id>/process", methods=["POST"])
+@login_required
+def process_payment_checkout(booking_id: int):
+    """Process checkout submission strictly using server-side authoritative fare."""
+    from flask import abort, current_app
+    from app.models.drone_booking import DroneBooking
+    from app.services.payment_service import PaymentService, PaymentServiceError, InvalidPaymentStateError
+
+    user = AuthService.get_current_user()
+    booking = db.session.get(DroneBooking, booking_id)
+    if not booking:
+        abort(404)
+
+    if user.role == UserRole.REQUESTER.value and booking.requester_id != user.id:
+        abort(403)
+
+    if getattr(user, "is_dev_session", False) and user.role == "DEVELOPER":
+        if request.is_json:
+            return jsonify({"status": "error", "message": "Read-only developer sessions cannot execute payments."}), 403
+        flash("Read-only developer sessions cannot execute payments.", "warning")
+        return redirect(url_for("api_ext.payment_page", booking_id=booking.id))
+
+    data = request.get_json(silent=True) or request.form
+    payment_method = data.get("payment_method", "SIMULATED_UPI")
+    idempotency_key = data.get("idempotency_key") or None
+    allow_sim_fail = current_app.config.get("ENV") != "production"
+    simulate_fail = allow_sim_fail and str(data.get("simulate_failure", "false")).lower() in ("true", "1", "yes")
+
+    # Enforce authoritative reservation eligibility on POST (unless exact idempotent replay)
+    if not idempotency_key:
+        eligible, block_reason = PaymentService.validate_payment_eligibility(booking)
+        if not eligible:
+            msg = block_reason or "PAYMENT UNAVAILABLE — NO VALID DRONE RESERVATION"
+            if request.is_json:
+                return jsonify({"status": "blocked", "message": msg}), 400
+            flash(msg, "danger")
+            return redirect(url_for("api_ext.payment_page", booking_id=booking.id))
+
+    try:
+        txn = PaymentService.process_payment(
+            booking_id=booking.id,
+            payment_method=payment_method,
+            idempotency_key=idempotency_key,
+            simulate_failure=simulate_fail,
+        )
+        if txn.payment_status == "PAID":
+            flash("Payment successful! Your booking is confirmed and your delivery is ready for tracking.", "success")
+            dest_url = url_for("booking.view_booking", booking_id=booking.id)
+        else:
+            flash(f"Payment failed: {txn.reason_for_adjustment or 'Gateway declined transaction.'} You can safely retry.", "danger")
+            dest_url = url_for("api_ext.payment_page", booking_id=booking.id)
+
+        if request.is_json:
+            return jsonify({
+                "status": "success" if txn.payment_status == "PAID" else "failed",
+                "transaction": txn.to_dict(),
+                "redirect_url": dest_url,
+            }), 200
+        return redirect(dest_url)
+    except (PaymentServiceError, InvalidPaymentStateError) as e:
+        if request.is_json:
+            return jsonify({"status": "error", "message": str(e)}), 400
+        flash(str(e), "danger")
+        return redirect(url_for("api_ext.payment_page", booking_id=booking.id))
 
 
 # ==============================================================================

@@ -45,7 +45,11 @@ def is_safe_redirect_url(target: str) -> bool:
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
-    """Handle user authentication and session establishment."""
+    """Handle user authentication (redirects directly to dashboard in Public Demo Mode)."""
+    from app.services.auth_service import is_public_demo_mode
+    if is_public_demo_mode():
+        return redirect(url_for("dashboard.index"))
+
     # If already logged in, redirect straight to dashboard
     current_user = AuthService.get_current_user()
     if current_user:
@@ -106,6 +110,9 @@ def login():
 def dev_login():
     """Temporary role-based login strictly restricted to local development mode."""
     import logging
+    from app.services.auth_service import is_public_demo_mode
+    if is_public_demo_mode():
+        return redirect(url_for("dashboard.index"))
 
     if not DevAuthService.is_enabled():
         abort(404)
@@ -216,6 +223,9 @@ def dev_login():
 
 @auth_bp.route("/logout", methods=["GET", "POST"])
 def logout():
+    from app.services.auth_service import is_public_demo_mode
+    if is_public_demo_mode():
+        return redirect(url_for("dashboard.index"))
     """Terminate the authenticated user session."""
     AuthService.logout_user()
     flash("You have been signed out safely.", "info")

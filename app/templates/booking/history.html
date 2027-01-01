@@ -248,8 +248,17 @@
         <td style="text-align: right;">
           <div style="display: flex; gap: 6px; justify-content: flex-end;">
             <a href="{{ url_for('booking.view_booking', booking_id=b.id) }}" class="btn btn-secondary btn-sm" style="font-size: 0.75rem; padding: 4px 8px;">
-              Cockpit
+              Details
             </a>
+            {% if b.is_awaiting_payment %}
+            <a href="{{ url_for('api_ext.payment_page', booking_id=b.id) }}" class="btn btn-primary btn-sm" style="font-size: 0.75rem; padding: 4px 8px;">
+              Pay Now
+            </a>
+            {% elif b.delivery_request_id %}
+            <a href="{{ url_for('analytics.delivery_monitor', delivery_id=b.delivery_request_id) }}" class="btn btn-primary btn-sm" style="font-size: 0.75rem; padding: 4px 8px;" title="Track delivery in Live Flight Simulator">
+              Track
+            </a>
+            {% endif %}
             <a href="{{ url_for('booking.new_booking', direction=b.delivery_direction or 'SEND', pickup_lat=b.pickup_latitude, pickup_lng=b.pickup_longitude, dest_lat=b.destination_latitude, dest_lng=b.destination_longitude, cargo_category=b.cargo_category, cargo_weight_kg=b.cargo_weight_kg, priority=b.priority, custom_item_name=b.custom_item_name or '', package_size=b.package_size or '') }}" class="btn btn-outline btn-sm" style="font-size: 0.75rem; padding: 4px 8px;" title="Re-book this flight">
               Re-book
             </a>

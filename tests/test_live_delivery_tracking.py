@@ -159,8 +159,8 @@ def test_delivery_monitor_renders_live_tracker_studio(client, tracking_dataset):
         "Weather &amp; Flight Safety",
         "Safety &amp; Simulation Alerts",
         "SIMULATED",
-        "Track Live",
-        "Export Filtered CSV",
+        "lt-track-row-btn",
+        "Export CSV",
         "live_delivery_tracker.js",
         "live_tracker.css",
     ):

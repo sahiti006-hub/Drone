@@ -202,6 +202,20 @@ class AnalyticsService:
             .first()
         )
 
+    @staticmethod
+    def _known_landmark_name(lat: float, lon: float) -> Optional[str]:
+        """Return human-readable landmark name for recognized Vizag demonstration coordinates."""
+        known = (
+            (17.7422700, 83.3356900, "MVP Colony"),
+            (17.7197570, 83.3162530, "Siripuram"),
+            (17.7123800, 83.3030000, "Jagadamba Junction"),
+            (17.7221000, 83.2897000, "Visakhapatnam Railway Station"),
+        )
+        for k_lat, k_lon, label in known:
+            if abs(lat - k_lat) < 0.0005 and abs(lon - k_lon) < 0.0005:
+                return label
+        return None
+
     @classmethod
     def _compute_route_waypoints_and_distance(cls, route: Optional[Route]) -> tuple[List[Dict[str, Any]], float]:
         """Return ordered waypoint dicts and authoritative Haversine path length in km."""
@@ -225,6 +239,7 @@ class AnalyticsService:
                 "latitude": lat,
                 "longitude": lon,
                 "altitude_m": alt,
+                "name": cls._known_landmark_name(lat, lon),
             })
             if idx > 0:
                 prev = waypoints_data[idx - 1]
@@ -243,8 +258,10 @@ class AnalyticsService:
         if not req:
             raise LookupError(f"Delivery request #{request_id} not found.")
 
+        is_demo_vizag = getattr(req, "request_reference", None) == "DEMO-VIZAG-001"
         if user.role == UserRole.REQUESTER.value and req.requester_id != user.id:
-            raise PermissionError("You do not have permission to track this delivery.")
+            if not (getattr(user, "is_public_demo", False) and is_demo_vizag):
+                raise PermissionError("You do not have permission to track this delivery.")
 
         assignment = (
             DroneAssignment.query
@@ -300,12 +317,24 @@ class AnalyticsService:
 
         pickup_label = (
             getattr(req, "pickup_contact_name", None)
+            or cls._known_landmark_name(pickup_lat, pickup_lon)
             or f"{pickup_lat:.5f}, {pickup_lon:.5f}"
         )
         dest_label = (
             getattr(req, "delivery_contact_name", None)
+            or cls._known_landmark_name(dest_lat, dest_lon)
             or f"{dest_lat:.5f}, {dest_lon:.5f}"
         )
+
+        # Honest region label derived from actual coordinates
+        if 17.5 <= pickup_lat <= 17.95 and 83.0 <= pickup_lon <= 83.5:
+            region_label = "Visakhapatnam, Andhra Pradesh"
+        elif 12.7 <= pickup_lat <= 13.3 and 77.3 <= pickup_lon <= 77.9:
+            region_label = "Bengaluru, Karnataka"
+        elif 17.1 <= pickup_lat <= 17.7 and 78.1 <= pickup_lon <= 78.8:
+            region_label = "Hyderabad, Telangana"
+        else:
+            region_label = "Simulated Airspace Corridor"
 
         # Reuse existing WeatherService / WeatherSnapshot without inventing live observations
         from app.models.weather_snapshot import WeatherSnapshot, WeatherDataSource
@@ -409,6 +438,7 @@ class AnalyticsService:
         return {
             "read_only_simulation": True,
             "is_developer": (user.role == "DEVELOPER"),
+            "region_label": region_label,
             "delivery": {
                 "id": req.id,
                 "reference": req.request_reference or f"REQ-{req.id}",
@@ -490,7 +520,15 @@ class AnalyticsService:
         query = DeliveryRequest.query
 
         if user.role == UserRole.REQUESTER.value:
-            query = query.filter(DeliveryRequest.requester_id == user.id)
+            if getattr(user, "is_public_demo", False):
+                query = query.filter(
+                    db.or_(
+                        DeliveryRequest.requester_id == user.id,
+                        DeliveryRequest.request_reference == "DEMO-VIZAG-001",
+                    )
+                )
+            else:
+                query = query.filter(DeliveryRequest.requester_id == user.id)
 
         # Filters
         if status_filter and status_filter.upper() != "ALL":
@@ -561,6 +599,33 @@ class AnalyticsService:
                 float(selected_route.estimated_distance_km) if selected_route else None
             )
 
+            from app.services.delivery_management_service import classify_operational_status, get_status_meta
+
+            asgn_status = latest_assignment.status if latest_assignment else "UNASSIGNED"
+            has_active_asgn = bool(latest_assignment and latest_assignment.status == AssignmentStatus.ACTIVE.value)
+            op_status = classify_operational_status(
+                db_status=req.status,
+                assignment_status=asgn_status if latest_assignment else None,
+                has_active_assignment=has_active_asgn,
+                has_valid_route=has_valid_route,
+            )
+            op_meta = get_status_meta(op_status)
+
+            plat_f = float(req.pickup_latitude)
+            plon_f = float(req.pickup_longitude)
+            dlat_f = float(req.destination_latitude)
+            dlon_f = float(req.destination_longitude)
+            p_label = (
+                getattr(req, "pickup_contact_name", None)
+                or cls._known_landmark_name(plat_f, plon_f)
+                or f"{plat_f:.4f}, {plon_f:.4f}"
+            )
+            d_label = (
+                getattr(req, "delivery_contact_name", None)
+                or cls._known_landmark_name(dlat_f, dlon_f)
+                or f"{dlat_f:.4f}, {dlon_f:.4f}"
+            )
+
             record = {
                 "id": req.id,
                 "request_reference": req.request_reference or f"REQ-{req.id}",
@@ -569,11 +634,18 @@ class AnalyticsService:
                 "emergency_type": req.emergency_type,
                 "priority": req.priority,
                 "status": req.status,
+                "operational_status": op_status,
+                "operational_label": op_meta["label"],
+                "operational_tone": op_meta["tone"],
+                "pickup_label": p_label,
+                "destination_label": d_label,
+                "assigned_operator": "Assigned Dispatch Operator" if latest_assignment else "Unassigned",
                 "payload_weight_kg": float(req.payload_weight_kg),
                 "created_at": req.created_at.strftime("%Y-%m-%d %H:%M UTC") if req.created_at else "-",
+                "created_date_iso": req.created_at.strftime("%Y-%m-%d") if req.created_at else "",
                 "description": req.description or "No description provided",
                 "assignment_id": latest_assignment.id if latest_assignment else None,
-                "assignment_status": latest_assignment.status if latest_assignment else "UNASSIGNED",
+                "assignment_status": asgn_status,
                 "drone_code": latest_assignment.drone.drone_code if latest_assignment and latest_assignment.drone else None,
                 "drone_model": latest_assignment.drone.model_name if latest_assignment and latest_assignment.drone else None,
                 "cruise_speed_kmh": float(latest_assignment.drone.cruise_speed_kmh) if latest_assignment and latest_assignment.drone else None,

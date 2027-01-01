@@ -1,27 +1,21 @@
 {% extends "base.html" %}
 
-{% block title %}Live Tracking - {{ booking.booking_reference }}{% endblock %}
-{% block page_title %}🚁 Mission Cockpit: {{ booking.booking_reference }}{% endblock %}
+{% block title %}Booking Confirmation - {{ booking.booking_reference }}{% endblock %}
+{% block page_title %}📋 Booking Confirmation: {{ booking.booking_reference }}{% endblock %}
 
 {% block extra_head %}
-<!-- Leaflet Map CSS & JS -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
 <style>
   .cockpit-layout {
     display: grid;
-    grid-template-columns: 480px 1fr;
+    grid-template-columns: 1.05fr 0.95fr;
     gap: 24px;
+    align-items: start;
     margin-bottom: 30px;
   }
 
   @media (max-width: 1024px) {
     .cockpit-layout {
       grid-template-columns: 1fr;
-    }
-    #flightTrackingMap {
-      height: 440px !important;
     }
   }
 
@@ -73,19 +67,39 @@
   .badge-cancelled { background: var(--color-soft-blush); color: var(--color-text-secondary); border: 1px solid var(--color-border); }
   .badge-emergency_review { background: var(--color-danger-bg); color: var(--color-danger); border: 1px solid var(--color-pale-rose); }
 
-  #flightTrackingMap {
-    width: 100%;
-    height: 640px;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-sm);
-  }
-
   .pricing-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.85rem;
     margin-top: 8px;
+  }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .meta-item {
+    background: var(--color-light-pink);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+  }
+
+  .meta-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-secondary);
+    margin-bottom: 2px;
+  }
+
+  .meta-value {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--color-deep-wine);
   }
 
   .pricing-table td {
@@ -126,45 +140,64 @@
     border-color: var(--color-burgundy);
   }
 
-  .drone-live-marker {
-    background: transparent;
-    border: none;
-    width: 44px;
-    height: 44px;
-    display: flex;
+  .track-hub-card {
+    background: linear-gradient(145deg, #590D2B 0%, #710D37 58%, #861B49 100%);
+    color: #FFFFFF;
+    border-radius: var(--radius-lg);
+    padding: 26px;
+    box-shadow: var(--shadow-wine);
+    margin-bottom: 20px;
+  }
+
+  .track-hub-btn {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 14px 20px;
+    border-radius: var(--radius-md);
+    background: #FFFFFF;
+    color: #590D2B;
+    font-weight: 800;
+    font-size: 0.98rem;
+    text-decoration: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    transition: transform 0.16s ease, background-color 0.16s ease;
   }
 
-  .sim-speed-btn {
-    background: transparent;
-    color: var(--color-blush);
-    border: none;
-    padding: 3px 8px;
-    font-size: 0.72rem;
+  .track-hub-btn:hover {
+    background: #FCEBF0;
+    transform: translateY(-1px);
+  }
+
+  .track-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin: 16px 0 18px;
+  }
+
+  .track-summary-tile {
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(248, 220, 229, 0.24);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+  }
+
+  .track-summary-label {
+    font-size: 0.68rem;
     font-weight: 700;
-    cursor: pointer;
-    border-radius: 4px;
-    transition: all 0.15s ease;
-  }
-  .sim-speed-btn.active {
-    background: var(--color-blush);
-    color: var(--color-deep-wine);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #F8DCE5;
+    margin-bottom: 3px;
   }
 
-  .live-pulse-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #22c55e;
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
-    animation: pulse-green 1.6s infinite;
-  }
-  @keyframes pulse-green {
-    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
-    70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  .track-summary-val {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #FFFFFF;
   }
 </style>
 {% endblock %}
@@ -190,11 +223,10 @@
       🧾 Tax Invoice
     </a>
     {% endif %}
-    {% if booking.delivery_request and booking.delivery_request.assignments.first() and current_user.role in ['ADMIN', 'OPERATOR'] %}
-    <a href="{{ url_for('simulation.run_simulation', assignment_id=booking.delivery_request.assignments.first().id) }}" class="btn btn-primary btn-sm">
-      🎮 Operator Dispatch Simulator
+    {% set track_url = url_for('analytics.delivery_monitor', delivery_id=booking.delivery_request_id) if booking.delivery_request_id else url_for('analytics.delivery_monitor') %}
+    <a href="{{ track_url }}" class="btn btn-primary btn-sm" id="btnTopTrackDelivery">
+      📍 Track Your Delivery &rarr;
     </a>
-    {% endif %}
   </div>
 </div>
 
@@ -345,7 +377,7 @@
         </div>
         <div class="meta-item">
           <div class="meta-label">Max Payload</div>
-          <div class="meta-value">{{ booking.drone.max_payload_kg }} kg</div>
+          <div class="meta-value">{{ booking.drone.maximum_payload_kg }} kg</div>
         </div>
         <div class="meta-item">
           <div class="meta-label">Fleet Status</div>
@@ -529,14 +561,19 @@
       </table>
       {% endif %}
 
-      {% if booking.status == 'CONFIRMED' or (payment and payment.payment_status in ['PENDING', 'FAILED']) %}
-      <!-- Cashless Payment Form -->
-      <form action="{{ url_for('booking.process_payment', booking_id=booking.id) }}" method="POST" style="margin-top: 16px;">
+      {% if booking.is_awaiting_payment %}
+      <div style="margin-top: 14px;">
+        <a href="{{ url_for('api_ext.payment_page', booking_id=booking.id) }}" class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 0.96rem; font-weight: 800; text-align: center; display: block; margin-bottom: 10px;">
+          💳 Open Payment Checkout &rarr;
+        </a>
+      </div>
+      <!-- Quick Cashless Payment Form (Local Dev Simulator) -->
+      <form action="{{ url_for('booking.process_payment', booking_id=booking.id) }}" method="POST" style="margin-top: 8px;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="payment_method" id="selectedPaymentMethod" value="SIMULATED_UPI">
 
         <label style="display: block; font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 6px;">
-          Select Digital Payment Method
+          Or Pay Quickly (Simulated)
         </label>
 
         <!-- Visual Payment Method Cards -->
@@ -549,26 +586,18 @@
             <span class="payment-icon">👛</span>
             <span style="font-size: 0.8rem;">Wallet</span>
           </div>
-          <div class="payment-method-card" data-method="CREDIT_CARD" onclick="selectPaymentMethod('CREDIT_CARD')">
+          <div class="payment-method-card" data-method="SIMULATED_CARD" onclick="selectPaymentMethod('SIMULATED_CARD')">
             <span class="payment-icon">💳</span>
             <span style="font-size: 0.8rem;">Card</span>
           </div>
-          <div class="payment-method-card" data-method="EMERGENCY_GOV_SUBSIDY" onclick="selectPaymentMethod('EMERGENCY_GOV_SUBSIDY')">
-            <span class="payment-icon">🏛️</span>
-            <span style="font-size: 0.8rem;">Gov Subsidy</span>
+          <div class="payment-method-card" data-method="SIMULATED_NETBANKING" onclick="selectPaymentMethod('SIMULATED_NETBANKING')">
+            <span class="payment-icon">🏦</span>
+            <span style="font-size: 0.8rem;">NetBanking</span>
           </div>
         </div>
 
-        <!-- Failure Test Toggle -->
-        <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.78rem; color: #92400e;">
-          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0;">
-            <input type="checkbox" name="simulate_failure" value="true">
-            <span><strong>Test Mode:</strong> Simulate Payment Failure</span>
-          </label>
-        </div>
-
-        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 1rem; font-weight: 800; background: #16a34a; border-color: #16a34a;">
-          ⚡ PAY & CONFIRM ₹{{ "%.2f"|format(quote.total_price if quote else 0) }}
+        <button type="submit" class="btn btn-secondary" style="width: 100%; padding: 11px; font-size: 0.92rem; font-weight: 800;">
+          ⚡ Quick Pay ₹{{ "%.2f"|format(booking.final_price) }} (Simulated)
         </button>
       </form>
       {% elif payment and payment.payment_status == 'PAID' %}
@@ -613,85 +642,102 @@
     </div>
   </div>
 
-  <!-- Right Column: Interactive Flight Tracking Map -->
+  <!-- Right Column: Booking Summary & Centralized Tracking Handoff (No duplicate simulator) -->
   <div class="cockpit-main">
-    <div class="cockpit-card" style="padding: 14px; margin-bottom: 0;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 4px;">
+    {% set track_url = url_for('analytics.delivery_monitor', delivery_id=booking.delivery_request_id) if booking.delivery_request_id else url_for('analytics.delivery_monitor') %}
+    <div class="track-hub-card">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
         <div>
-          <span style="font-weight: 800; font-size: 1.05rem; color: var(--color-deep-wine);">Live Geospatial HUD & Drone Tracking</span>
-          <span style="font-size: 0.75rem; color: var(--color-text-secondary); margin-left: 8px;">Real-time corridor telemetry</span>
-        </div>
-        <div style="font-size: 0.75rem; color: var(--color-text-secondary); display: flex; gap: 12px; font-weight: 700;">
-          <span>🟢 Primary Corridor</span>
-          <span>🟡 Alt Segment</span>
-          <span>🚁 Helipad Diversion</span>
-        </div>
-      </div>
-      <!-- Simulation Controls Toolbar -->
-      <div class="simulation-cockpit-toolbar" style="background: linear-gradient(135deg, #590D2B 0%, #710D37 100%); color: #ffffff; border-radius: var(--radius-md); padding: 10px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid var(--color-burgundy); box-shadow: var(--shadow-sm);">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-weight: 800; font-size: 0.82rem; color: var(--color-blush); display: flex; align-items: center; gap: 6px;">
-            <span class="live-pulse-dot"></span> SIMULATION CONTROLS
-          </span>
-          <span id="simStateBadge" class="badge" style="background: var(--color-rich-berry); color: var(--color-blush); font-size: 0.72rem; border: 1px solid var(--color-burgundy);">READY</span>
-        </div>
-
-        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-          <button type="button" id="btnSimStart" class="btn btn-sm" onclick="simAction('start')" style="background: var(--color-blush); color: var(--color-deep-wine); font-weight: 800; font-size: 0.78rem; padding: 4px 12px; border: none; border-radius: 6px;">▶ Start</button>
-          <button type="button" id="btnSimPause" class="btn btn-sm btn-secondary" onclick="simAction('pause')" style="font-size: 0.78rem; padding: 4px 10px; display: none;">⏸ Pause</button>
-          <button type="button" id="btnSimResume" class="btn btn-sm" onclick="simAction('resume')" style="background: var(--color-blush); color: var(--color-deep-wine); font-weight: 800; font-size: 0.78rem; padding: 4px 12px; border: none; border-radius: 6px; display: none;">▶ Resume</button>
-          <button type="button" id="btnSimReset" class="btn btn-sm" onclick="simAction('reset')" style="font-size: 0.78rem; padding: 4px 10px; color: var(--color-blush); background: rgba(255,255,255,0.1); border: 1px solid var(--color-burgundy); border-radius: 6px;">🔄 Reset</button>
-          
-          <div style="display: flex; gap: 2px; background: rgba(0,0,0,0.25); border-radius: 4px; padding: 2px; border: 1px solid var(--color-burgundy);">
-            <button type="button" class="sim-speed-btn active" data-speed="1.0" onclick="setSimSpeed(1.0)">1x</button>
-            <button type="button" class="sim-speed-btn" data-speed="2.0" onclick="setSimSpeed(2.0)">2x</button>
-            <button type="button" class="sim-speed-btn" data-speed="5.0" onclick="setSimSpeed(5.0)">5x</button>
+          <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #F8DCE5; margin-bottom: 4px;">
+            Booking Reference {{ booking.booking_reference }}
           </div>
-
-          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--color-blush); margin: 0; cursor: pointer;">
-            <input type="checkbox" id="autoFollowDroneCheck" checked>
-            <span>Follow</span>
-          </label>
+          <h2 style="margin: 0; font-size: 1.35rem; font-weight: 800; color: #FFFFFF;">
+            Track Your Delivery
+          </h2>
+          <p style="margin: 6px 0 0; font-size: 0.85rem; color: #FCEBF0; line-height: 1.45;">
+            Your booking details and payment status are saved here. Open the centralized Track Deliveries console for live 3D drone flight simulation, waypoints, battery telemetry, and weather checks.
+          </p>
         </div>
       </div>
 
-      <!-- Live HUD Telemetry Grid -->
-      <div class="live-hud-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); gap: 6px; margin-bottom: 12px; background: #590D2B; color: white; padding: 8px 12px; border-radius: var(--radius-md); border: 1px solid var(--color-burgundy); box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);">
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Drone Pos</div>
-          <div id="hudCoords" style="font-size: 0.75rem; font-weight: 800; color: #FFFFFF; font-family: monospace;">--</div>
+      <div class="track-summary-grid">
+        <div class="track-summary-tile">
+          <div class="track-summary-label">Status</div>
+          <div class="track-summary-val">{{ booking.status.replace('_', ' ') }}</div>
         </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Altitude</div>
-          <div id="hudAltitude" style="font-size: 0.75rem; font-weight: 800; color: #FFFFFF;">120 m AGL</div>
+        <div class="track-summary-tile">
+          <div class="track-summary-label">Flight Distance</div>
+          <div class="track-summary-val">{{ "%.2f"|format(booking.flight_distance_km) }} km</div>
         </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Speed</div>
-          <div id="hudSpeed" style="font-size: 0.75rem; font-weight: 800; color: #FFFFFF;">60 km/h</div>
+        <div class="track-summary-tile">
+          <div class="track-summary-label">Assigned Drone</div>
+          <div class="track-summary-val">{% if booking.drone %}{{ booking.drone.drone_id_code }} ({{ booking.drone.model_name }}){% else %}Pending Assignment{% endif %}</div>
         </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Heading</div>
-          <div id="hudHeading" style="font-size: 0.75rem; font-weight: 800; color: var(--color-blush);">0°</div>
-        </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Distance</div>
-          <div id="hudDistance" style="font-size: 0.75rem; font-weight: 800; color: #FFFFFF;">0.0 / {{ "%.2f"|format(booking.flight_distance_km) }} km</div>
-        </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Progress</div>
-          <div id="hudProgress" style="font-size: 0.75rem; font-weight: 800; color: #86efac;">0.0%</div>
-        </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Battery</div>
-          <div id="hudBattery" style="font-size: 0.75rem; font-weight: 800; color: #86efac;">100%</div>
-        </div>
-        <div>
-          <div style="font-size: 0.65rem; color: var(--color-blush); font-weight: 700; text-transform: uppercase;">Est. Arrival</div>
-          <div id="hudEta" style="font-size: 0.75rem; font-weight: 800; color: var(--color-blush);">-- min</div>
+        <div class="track-summary-tile">
+          <div class="track-summary-label">Cargo &amp; Priority</div>
+          <div class="track-summary-val">{{ booking.cargo_weight_kg }} kg &bull; {{ booking.priority }}</div>
         </div>
       </div>
 
-      <div id="flightTrackingMap"></div>
+      <a href="{{ track_url }}" class="track-hub-btn" id="btnTrackYourDelivery">
+        <span>🛰️ Track Your Delivery</span>
+        <span>&rarr;</span>
+      </a>
+
+      <div style="margin-top: 10px; font-size: 0.74rem; color: rgba(248, 220, 229, 0.88); text-align: center;">
+        {% if booking.delivery_request_id %}
+        Opens delivery <strong>#{{ booking.delivery_request_id }}</strong> directly in Track Deliveries. Simulation is never started automatically.
+        {% else %}
+        Opens Track Deliveries console. Simulation is never started automatically.
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="cockpit-card">
+      <div class="cockpit-card-header">
+        <span class="cockpit-card-title">🧭 Route Summary</span>
+        <span style="font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary);">
+          {% if booking.delivery_direction == 'RECEIVE' %}RECEIVE MODE{% else %}SEND MODE{% endif %}
+        </span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 12px; font-size: 0.86rem;">
+        <div style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--radius-md); background: var(--color-soft-blush); border: 1px solid var(--color-border);">
+          <span style="font-size: 1.15rem;">📍</span>
+          <div>
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-secondary);">
+              {% if booking.delivery_direction == 'RECEIVE' %}Collection Location{% else %}Pickup Location{% endif %}
+            </div>
+            <div style="font-weight: 700; color: var(--color-deep-wine); font-family: monospace;">
+              {{ "%.5f"|format(booking.pickup_latitude) }}, {{ "%.5f"|format(booking.pickup_longitude) }}
+            </div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--radius-md); background: var(--color-light-pink); border: 1px solid var(--color-border);">
+          <span style="font-size: 1.15rem;">🏁</span>
+          <div>
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-secondary);">
+              {% if booking.delivery_direction == 'RECEIVE' %}Your Delivery Location{% else %}Destination Location{% endif %}
+            </div>
+            <div style="font-weight: 700; color: var(--color-deep-wine); font-family: monospace;">
+              {{ "%.5f"|format(booking.destination_latitude) }}, {{ "%.5f"|format(booking.destination_longitude) }}
+            </div>
+          </div>
+        </div>
+        {% if booking.weather_classification %}
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); background: #FFFFFF; border: 1px solid var(--color-border);">
+          <span style="font-weight: 700; color: var(--color-text-secondary);">Booking Weather Check</span>
+          <span style="font-weight: 800; color: {% if booking.weather_classification == 'GREEN' %}#16845B{% elif booking.weather_classification == 'YELLOW' %}#D58A27{% else %}#C43E54{% endif %};">
+            {{ booking.weather_classification }}
+          </span>
+        </div>
+        {% endif %}
+        {% if quote %}
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); background: #FFFFFF; border: 1px solid var(--color-border);">
+          <span style="font-weight: 700; color: var(--color-text-secondary);">Confirmed Total Fare</span>
+          <span style="font-weight: 800; font-size: 1.05rem; color: var(--color-deep-wine);">₹{{ "%.2f"|format(quote.total_price) }}</span>
+        </div>
+        {% endif %}
+      </div>
     </div>
   </div>
 </div>
@@ -699,268 +745,24 @@
 
 {% block extra_scripts %}
 <script>
-  let map, droneMarker;
-  let completedPolyline, remainingPolyline;
-  let simPollInterval = null;
-  const bookingId = {{ booking.id }};
-  const pickupLat = {{ booking.pickup_latitude }};
-  const pickupLng = {{ booking.pickup_longitude }};
-  const destLat = {{ booking.destination_latitude }};
-  const destLng = {{ booking.destination_longitude }};
-  const csrfToken = "{{ csrf_token() }}";
-
-  function createDroneSvgHtml(heading) {
-    return `
-      <div class="drone-svg-container" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 4px 8px rgba(89, 13, 43, 0.45));">
-        <svg id="droneSvgIcon" style="width: 38px; height: 38px; transform: rotate(${heading}deg); transition: transform 0.4s ease-out;" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="50" cy="50" r="14" fill="#590D2B" stroke="#F8DCE5" stroke-width="3"/>
-          <polygon points="50,18 43,32 57,32" fill="#F8DCE5"/>
-          <line x1="24" y1="24" x2="76" y2="76" stroke="#861B49" stroke-width="4" stroke-linecap="round"/>
-          <line x1="24" y1="76" x2="76" y2="24" stroke="#861B49" stroke-width="4" stroke-linecap="round"/>
-          <circle cx="24" cy="24" r="9" fill="#710D37" stroke="#F8DCE5" stroke-width="2.5"/>
-          <circle cx="76" cy="24" r="9" fill="#710D37" stroke="#F8DCE5" stroke-width="2.5"/>
-          <circle cx="24" cy="76" r="9" fill="#710D37" stroke="#F8DCE5" stroke-width="2.5"/>
-          <circle cx="76" cy="76" r="9" fill="#710D37" stroke="#F8DCE5" stroke-width="2.5"/>
-          <circle cx="50" cy="50" r="4.5" fill="#22c55e"/>
-        </svg>
-      </div>
-    `;
-  }
-
-  document.addEventListener('DOMContentLoaded', function() {
-    map = L.map('flightTrackingMap').setView([pickupLat, pickupLng], 13);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors | DroneDispatch Simulation'
-    }).addTo(map);
-
-    setTimeout(() => { map.invalidateSize(); }, 200);
-
-    // Pickup Marker
-    L.marker([pickupLat, pickupLng], {
-      icon: L.divIcon({
-        className: 'custom-pin-pickup',
-        html: '<div style="background:#16a34a;color:white;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,0.3);border:2px solid white;">📍</div>',
-        iconSize: [32, 32],
-        iconAnchor: [16, 16]
-      })
-    }).addTo(map).bindPopup("<b>📍 Pickup Location</b><br>Lat: " + pickupLat.toFixed(5) + ", Lng: " + pickupLng.toFixed(5));
-
-    // Destination Marker
-    L.marker([destLat, destLng], {
-      icon: L.divIcon({
-        className: 'custom-pin-dest',
-        html: '<div style="background:#dc2626;color:white;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,0.3);border:2px solid white;">🏁</div>',
-        iconSize: [32, 32],
-        iconAnchor: [16, 16]
-      })
-    }).addTo(map).bindPopup("<b>🏁 Delivery Destination</b><br>Lat: " + destLat.toFixed(5) + ", Lng: " + destLng.toFixed(5));
-
-    // Polylines: Completed (Solid Green) & Remaining (Dashed Berry Wine)
-    completedPolyline = L.polyline([[pickupLat, pickupLng]], {
-      color: '#16a34a',
-      weight: 5,
-      opacity: 0.9
-    }).addTo(map);
-
-    remainingPolyline = L.polyline([[pickupLat, pickupLng], [destLat, destLng]], {
-      color: '#861B49',
-      weight: 4,
-      opacity: 0.85,
-      dashArray: '6, 6'
-    }).addTo(map);
-
-    // Fit initial bounds
-    const bounds = L.latLngBounds([[pickupLat, pickupLng], [destLat, destLng]]);
-    map.fitBounds(bounds, { padding: [60, 60] });
-
-    // Initial Animated Drone Marker
-    droneMarker = L.marker([pickupLat, pickupLng], {
-      icon: L.divIcon({
-        className: 'drone-live-marker',
-        html: createDroneSvgHtml(0),
-        iconSize: [44, 44],
-        iconAnchor: [22, 22]
-      })
-    }).addTo(map).bindPopup("<b>🚁 Active Drone #{% if booking.drone %}{{ booking.drone.drone_id_code }}{% else %}DISPATCH{% endif %}</b>");
-
-    // Fetch and render safe diversion helipads
-    fetch('/api/diversions')
-      .then(res => res.json())
-      .then(data => {
-        if (data.status === 'success' && data.locations) {
-          data.locations.forEach(loc => {
-            const helipadMarker = L.marker([loc.latitude, loc.longitude], {
-              icon: L.divIcon({
-                className: 'helipad-pin',
-                html: '<div style="background:#0f172a;color:#38bdf8;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;border:2px solid white;box-shadow:0 2px 5px rgba(0,0,0,0.3);">H</div>',
-                iconSize: [24, 24],
-                iconAnchor: [12, 12]
-              })
-            }).addTo(map);
-
-            helipadMarker.bindPopup(`
-              <div style="font-size: 12px;">
-                <strong>Emergency Helipad: ${loc.name}</strong><br>
-                Code: ${loc.code}<br>
-                Landing Radius: ${loc.safe_landing_radius_m}m<br>
-                Elevation: ${loc.elevation_m}m MSL
-              </div>
-            `);
-          });
-        }
-      })
-      .catch(err => console.debug("Could not fetch diversion helipads:", err));
-
-    // Start Telemetry Polling Loop (1.5 seconds)
-    pollTelemetry();
-    simPollInterval = setInterval(pollTelemetry, 1500);
-  });
-
-  function pollTelemetry() {
-    fetch(`/booking/${bookingId}/telemetry`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.status === 'success') {
-          updateCockpitTelemetry(data.data || data);
-        }
-      })
-      .catch(err => console.debug("Telemetry tick error:", err));
-  }
-
-  function updateCockpitTelemetry(t) {
-    const lat = t.current_latitude;
-    const lng = t.current_longitude;
-    const heading = t.heading_deg || 0;
-
-    // Update Drone Marker Position & Orientation
-    if (droneMarker) {
-      droneMarker.setLatLng([lat, lng]);
-      const svg = document.getElementById("droneSvgIcon");
-      if (svg) {
-        svg.style.transform = `rotate(${heading}deg)`;
-      }
-    }
-
-    // Auto-center / Follow Drone
-    const autoFollow = document.getElementById("autoFollowDroneCheck");
-    if (autoFollow && autoFollow.checked && map) {
-      map.panTo([lat, lng], { animate: true, duration: 0.6 });
-    }
-
-    // Update Polylines
-    if (t.completed_path && completedPolyline) {
-      completedPolyline.setLatLngs(t.completed_path);
-    }
-    if (t.remaining_path && remainingPolyline) {
-      remainingPolyline.setLatLngs(t.remaining_path);
-    }
-
-    // Update HUD display
-    document.getElementById("hudCoords").innerText = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-    document.getElementById("hudAltitude").innerText = `${(t.current_altitude_m || 120).toFixed(0)} m AGL`;
-    document.getElementById("hudSpeed").innerText = `${(t.speed_kmh || 60).toFixed(0)} km/h`;
-    document.getElementById("hudHeading").innerText = `${Math.round(heading)}°`;
-    document.getElementById("hudDistance").innerText = `${(t.distance_travelled_km || 0).toFixed(2)} / ${(t.total_distance_km || 0).toFixed(2)} km`;
-    document.getElementById("hudProgress").innerText = `${(t.progress_percentage || 0).toFixed(1)}%`;
-    
-    const battEl = document.getElementById("hudBattery");
-    const battPct = (t.battery_percentage || 100);
-    battEl.innerText = `${battPct.toFixed(1)}%`;
-    battEl.style.color = battPct < 30 ? "#ef4444" : (battPct < 60 ? "#f59e0b" : "#4ade80");
-
-    const etaMin = t.estimated_arrival_minutes || 0;
-    document.getElementById("hudEta").innerText = etaMin > 0 ? `${etaMin.toFixed(1)} min` : "0 min";
-
-    // Update Simulation Action Controls & Badges
-    const badge = document.getElementById("simStateBadge");
-    const btnStart = document.getElementById("btnSimStart");
-    const btnPause = document.getElementById("btnSimPause");
-    const btnResume = document.getElementById("btnSimResume");
-
-    const status = t.simulation_status || "PENDING";
-    badge.innerText = status;
-
-    if (status === "RUNNING") {
-      badge.style.background = "#14532d";
-      badge.style.color = "#86efac";
-      btnStart.style.display = "none";
-      btnPause.style.display = "inline-block";
-      btnResume.style.display = "none";
-    } else if (status === "PAUSED") {
-      badge.style.background = "#78350f";
-      badge.style.color = "#fde68a";
-      btnStart.style.display = "none";
-      btnPause.style.display = "none";
-      btnResume.style.display = "inline-block";
-    } else if (status === "ARRIVED" || status === "COMPLETED") {
-      badge.style.background = "#1e3a8a";
-      badge.style.color = "#93c5fd";
-      btnStart.style.display = "none";
-      btnPause.style.display = "none";
-      btnResume.style.display = "none";
-    } else {
-      badge.style.background = "#1e293b";
-      badge.style.color = "#94a3b8";
-      btnStart.style.display = "inline-block";
-      btnPause.style.display = "none";
-      btnResume.style.display = "none";
-    }
-  }
-
-  // Simulation Control Actions
-  function simAction(action) {
-    fetch(`/booking/${bookingId}/simulation/${action}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": csrfToken
-      }
-    })
-    .then(res => res.json())
-    .then(data => {
-      pollTelemetry();
-    })
-    .catch(err => alert("Error triggering simulation action: " + err));
-  }
-
-  // Set Speed Multiplier
-  function setSimSpeed(speed) {
-    document.querySelectorAll(".sim-speed-btn").forEach(btn => {
-      btn.classList.toggle("active", parseFloat(btn.getAttribute("data-speed")) === speed);
-    });
-
-    fetch(`/booking/${bookingId}/simulation/speed`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": csrfToken
-      },
-      body: JSON.stringify({ speed: speed })
-    })
-    .then(res => res.json())
-    .then(data => {
-      pollTelemetry();
-    })
-    .catch(err => console.debug("Speed set error:", err));
-  }
-
   // Copy Public Shareable Tracking Link
   function copyShareableTrackingLink() {
     const url = window.location.origin + "/booking/track/{{ booking.booking_reference }}";
     navigator.clipboard.writeText(url).then(() => {
       const toast = document.getElementById("copiedToast");
-      toast.style.display = "inline";
-      setTimeout(() => { toast.style.display = "none"; }, 3000);
-    }).catch(err => {
+      if (toast) {
+        toast.style.display = "inline";
+        setTimeout(() => { toast.style.display = "none"; }, 3000);
+      }
+    }).catch(() => {
       prompt("Copy tracking URL:", url);
     });
   }
 
   // Payment Method Selection
   function selectPaymentMethod(method) {
-    document.getElementById("selectedPaymentMethod").value = method;
+    const input = document.getElementById("selectedPaymentMethod");
+    if (input) input.value = method;
     document.querySelectorAll(".payment-method-card").forEach(c => {
       c.classList.toggle("selected", c.getAttribute("data-method") === method);
     });
@@ -968,12 +770,14 @@
 
   // Star Rating Selection
   function setStarRating(val) {
-    document.getElementById("ratingValue").value = val;
+    const ratingInput = document.getElementById("ratingValue");
+    if (ratingInput) ratingInput.value = val;
     document.querySelectorAll(".star-btn").forEach(btn => {
       const btnVal = parseInt(btn.getAttribute("data-val"));
       btn.classList.toggle("active", btnVal <= val);
     });
-    document.getElementById("starRatingLabel").innerText = `${val} / 5 Stars`;
+    const label = document.getElementById("starRatingLabel");
+    if (label) label.innerText = `${val} / 5 Stars`;
   }
 </script>
 {% endblock %}

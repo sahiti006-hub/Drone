@@ -4,21 +4,29 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/live_tracker.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live_tracker.css', v='3d-drone-4') }}">
 {% endblock %}
 
 {% block content %}
 <div class="content-header">
   <div>
     <h1 class="page-title">Track Deliveries & Live Flight Simulator</h1>
-    <p class="page-subtitle">Realistic software-based drone flight simulation along actual saved waypoints with battery, weather, and safety telemetry</p>
+    <p class="page-subtitle">Realistic software-based drone flight simulation along actual saved waypoints &bull; <strong id="lt-region-badge">{{ initial_tracking.region_label if initial_tracking else 'Visakhapatnam, Andhra Pradesh' }}</strong></p>
   </div>
-  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+  <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+    {% if can_bulk_manage %}
+    <button type="button" id="dm-btn-process-all" class="btn btn-primary" style="box-shadow: 0 4px 14px rgba(89, 13, 43, 0.28);">
+      ⚡ Process All Deliveries
+    </button>
+    <button type="button" id="dr-btn-open-recovery" class="btn btn-secondary" style="border-color: #C43E54; color: #710D37; background: #FCEBF0;">
+      🛠 Recover Failed Deliveries
+    </button>
+    {% endif %}
     <a href="{{ url_for('analytics.export_deliveries_csv', status=filters.status, priority=filters.priority, emergency_type=filters.emergency_type, search=filters.search, sort_by=filters.sort_by) }}" class="btn btn-secondary">
-      📥 Export Filtered CSV
+      📥 Export CSV
     </a>
     {% if current_user and current_user.role != 'REQUESTER' %}
-    <a href="{{ url_for('analytics.index') }}" class="btn btn-primary">
+    <a href="{{ url_for('analytics.index') }}" class="btn btn-secondary">
       📈 Route Analytics
     </a>
     {% endif %}
@@ -26,21 +34,61 @@
 </div>
 
 <!-- ========================================================================
+     DELIVERY MANAGEMENT STATUS SUMMARY DASHBOARD (CLICKABLE FILTER CARDS)
+     ======================================================================== -->
+<section class="dm-status-grid" aria-label="Delivery status summary dashboard">
+  <a href="{{ url_for('analytics.delivery_monitor', op_status='ALL', priority=filters.priority, drone=filters.drone, search=filters.search, sort_by=filters.sort_by) }}"
+     class="dm-status-card {% if filters.op_status == 'ALL' %}is-active{% endif %}"
+     data-status-card="ALL">
+    <div class="dm-status-count">{{ status_summary.TOTAL }}</div>
+    <div class="dm-status-label">Total Deliveries</div>
+  </a>
+  {% for st in operational_status_defs %}
+  <a href="{{ url_for('analytics.delivery_monitor', op_status=st.key, priority=filters.priority, drone=filters.drone, search=filters.search, sort_by=filters.sort_by) }}"
+     class="dm-status-card {% if filters.op_status == st.key %}is-active{% endif %}"
+     data-status-card="{{ st.key }}"
+     title="{{ st.description }}">
+    <div class="dm-status-count">{{ status_summary[st.key] }}</div>
+    <div class="dm-status-label">{{ st.label }}</div>
+  </a>
+  {% endfor %}
+</section>
+
+<!-- Failed Deliveries Recovery Dashboard Card (Clickable Filter) -->
+<a href="{{ url_for('analytics.delivery_monitor', op_status='FAILED', priority=filters.priority, drone=filters.drone, search=filters.search, sort_by=filters.sort_by) }}"
+   class="dr-recovery-banner-card"
+   id="dr-dashboard-card"
+   aria-label="Failed deliveries recovery overview">
+  <div class="dr-recovery-title">
+    <strong>🛠 Failed Deliveries</strong>
+    <span>Click to filter failed queue • Max {{ recovery_summary.max_retries }} retries</span>
+  </div>
+  <div class="dr-recovery-stats">
+    <div><strong id="dr-sum-total">{{ recovery_summary.total_failed }}</strong><span>Total Failed</span></div>
+    <div><strong id="dr-sum-recov">{{ recovery_summary.recoverable }}</strong><span>Recoverable</span></div>
+    <div><strong id="dr-sum-manual">{{ recovery_summary.manual_intervention }}</strong><span>Manual Review</span></div>
+    <div><strong id="dr-sum-retrying">{{ recovery_summary.retry_in_progress }}</strong><span>Retry in Progress</span></div>
+    <div><strong id="dr-sum-done">{{ recovery_summary.successfully_recovered }}</strong><span>Recovered</span></div>
+    <div><strong id="dr-sum-cancel">{{ recovery_summary.unrecoverable_or_cancelled }}</strong><span>Cancelled / Unrecov.</span></div>
+  </div>
+</a>
+
+<!-- ========================================================================
      LIVE DRONE TRACKING & REALISTIC FLIGHT SIMULATOR COCKPIT
      ======================================================================== -->
 <section class="live-studio-card" id="live-tracking-studio" aria-label="Live Drone Flight Simulator">
-  <!-- Studio Header Bar -->
+  <!-- Studio Header Bar (Non-overlapping CSS Grid) -->
   <div class="live-studio-topbar">
     <div class="live-selector-group">
       <label for="lt-delivery-select" class="live-selector-label">Select Delivery</label>
       <select id="lt-delivery-select" class="live-delivery-select" aria-label="Select delivery to simulate">
-        {% if deliveries %}
-          {% for d in deliveries %}
-          <option value="{{ d.id }}" {% if initial_delivery_id == d.id %}selected{% endif %}>
+        {% if selector_deliveries %}
+          {% for d in selector_deliveries %}
+          <option value="{{ d.id }}" data-op-label="{{ d.operational_label }}" {% if initial_delivery_id == d.id %}selected{% endif %}>
             #{{ d.id }} ({{ d.request_reference }}) —
             {% if d.drone_code %}{{ d.drone_code }}{% else %}Unassigned{% endif %}
             {% if d.has_valid_route %}• {{ "%.2f"|format(d.estimated_distance_km or 0) }} km ({{ d.waypoint_count }} wps){% else %}• No Route{% endif %}
-            — {{ d.status }}
+            — {{ d.operational_label }}
           </option>
           {% endfor %}
         {% else %}
@@ -50,9 +98,9 @@
     </div>
 
     <div class="live-sim-pills">
-      <span id="lt-sim-state-pill" class="sim-phase-pill">
+      <span id="lt-sim-state-pill" class="sim-phase-pill is-assignment" title="Displays assignment status before simulation starts, and live simulation phase while running">
         <span class="live-dot"></span>
-        <span id="lt-sim-state-text">PRE-FLIGHT</span>
+        <span id="lt-sim-state-text">{% if initial_tracking and initial_tracking.assignment %}DRONE ASSIGNED{% else %}UNASSIGNED{% endif %}</span>
       </span>
       <span class="sim-readonly-pill" title="Software simulation only — never modifies real delivery records or drone availability">
         Software Simulation • Read-Only
@@ -89,7 +137,7 @@
         <div class="live-map-legend" aria-label="Map legend">
           <span class="live-legend-item"><span class="legend-swatch-pickup"></span> Pickup (P)</span>
           <span class="live-legend-item"><span class="legend-swatch-dest"></span> Destination (D)</span>
-          <span class="live-legend-item"><span class="legend-swatch-wp"></span> Waypoint (W1..WN)</span>
+          <span class="live-legend-item"><span class="legend-swatch-wp"></span> Waypoint (W1, W2…)</span>
           <span class="live-legend-item"><span class="legend-swatch-completed"></span> Completed</span>
           <span class="live-legend-item"><span class="legend-swatch-remaining"></span> Remaining</span>
           <span class="live-legend-item"><span class="legend-swatch-corridor"></span> Corridor</span>
@@ -280,133 +328,162 @@
 </div>
 
 <!-- Filter & Search Toolbar -->
-<div class="dashboard-card" style="margin-bottom: 24px;">
+<div class="dashboard-card" style="margin-bottom: 18px;" id="dm-filter-section">
   <div class="card-body" style="padding: 16px 20px;">
-    <form method="GET" action="{{ url_for('analytics.delivery_monitor') }}" style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end;">
-      <div style="flex: 1; min-width: 180px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Search Keywords</label>
-        <input type="text" name="search" value="{{ filters.search }}" placeholder="Search ID, Type, Description..." class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
+    <form method="GET" action="{{ url_for('analytics.delivery_monitor') }}">
+      <div class="dm-filter-grid">
+        <div>
+          <label style="display: block; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Search (ID / Ref / Location)</label>
+          <input type="text" name="search" value="{{ filters.search }}" placeholder="e.g. #66, DEMO-VIZAG, MVP..." class="form-control" style="font-size: 0.83rem; padding: 7px 10px;">
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Operational Status</label>
+          <select name="op_status" class="form-control" style="font-size: 0.83rem; padding: 7px 10px;">
+            <option value="ALL" {% if filters.op_status == 'ALL' %}selected{% endif %}>All Deliveries</option>
+            {% for st in operational_status_defs %}
+            <option value="{{ st.key }}" {% if filters.op_status == st.key %}selected{% endif %}>{{ st.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Priority</label>
+          <select name="priority" class="form-control" style="font-size: 0.83rem; padding: 7px 10px;">
+            <option value="ALL" {% if filters.priority == 'ALL' %}selected{% endif %}>All Priorities</option>
+            {% for p in priorities %}<option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Drone Filter</label>
+          <select name="drone" class="form-control" style="font-size: 0.83rem; padding: 7px 10px;">
+            <option value="ALL" {% if filters.drone == 'ALL' %}selected{% endif %}>All Drones</option>
+            <option value="UNASSIGNED" {% if filters.drone == 'UNASSIGNED' %}selected{% endif %}>Unassigned Only</option>
+            {% for dc in drone_codes %}<option value="{{ dc }}" {% if filters.drone == dc %}selected{% endif %}>{{ dc }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">From Date</label>
+          <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control" style="font-size: 0.83rem; padding: 6px 10px;">
+        </div>
+        <div>
+          <label style="display: block; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">To Date</label>
+          <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control" style="font-size: 0.83rem; padding: 6px 10px;">
+        </div>
       </div>
-      <div style="min-width: 140px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Delivery Status</label>
-        <select name="status" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
-          <option value="ALL" {% if filters.status == 'ALL' %}selected{% endif %}>All Statuses</option>
-          {% for st in statuses %}<option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>{% endfor %}
-        </select>
-      </div>
-      <div style="min-width: 130px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Priority</label>
-        <select name="priority" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
-          <option value="ALL" {% if filters.priority == 'ALL' %}selected{% endif %}>All Priorities</option>
-          {% for p in priorities %}<option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
-        </select>
-      </div>
-      <div style="min-width: 160px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Delivery Category</label>
-        <select name="emergency_type" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
-          <option value="ALL" {% if filters.emergency_type == 'ALL' %}selected{% endif %}>All Types</option>
-          {% for et in emergency_types %}<option value="{{ et }}" {% if filters.emergency_type == et %}selected{% endif %}>{{ et }}</option>{% endfor %}
-        </select>
-      </div>
-      <div style="min-width: 150px;">
-        <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--color-text-secondary); margin-bottom: 4px; text-transform: uppercase;">Sort By</label>
-        <select name="sort_by" class="form-control" style="font-size: 0.85rem; padding: 7px 12px;">
-          <option value="created_desc" {% if filters.sort_by == 'created_desc' %}selected{% endif %}>Newest First</option>
-          <option value="created_asc" {% if filters.sort_by == 'created_asc' %}selected{% endif %}>Oldest First</option>
-          <option value="priority_desc" {% if filters.sort_by == 'priority_desc' %}selected{% endif %}>Priority (Critical ➔ Low)</option>
-          <option value="payload_desc" {% if filters.sort_by == 'payload_desc' %}selected{% endif %}>Payload Mass (Heavy ➔ Light)</option>
-        </select>
-      </div>
-      <div style="display: flex; gap: 8px;">
-        <button type="submit" class="btn btn-primary" style="padding: 7px 16px;">Filter</button>
-        <a href="{{ url_for('analytics.delivery_monitor') }}" class="btn btn-secondary" style="padding: 7px 14px;">Reset</a>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-top: 12px;">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+          <select name="sort_by" class="form-control" style="font-size: 0.82rem; padding: 6px 10px; width: auto;">
+            <option value="created_desc" {% if filters.sort_by == 'created_desc' %}selected{% endif %}>Sort: Newest First</option>
+            <option value="created_asc" {% if filters.sort_by == 'created_asc' %}selected{% endif %}>Sort: Oldest First</option>
+            <option value="priority_desc" {% if filters.sort_by == 'priority_desc' %}selected{% endif %}>Sort: Priority (Critical → Low)</option>
+            <option value="distance_desc" {% if filters.sort_by == 'distance_desc' %}selected{% endif %}>Sort: Distance (Longest First)</option>
+            <option value="distance_asc" {% if filters.sort_by == 'distance_asc' %}selected{% endif %}>Sort: Distance (Shortest First)</option>
+          </select>
+          <select name="per_page" class="form-control" style="font-size: 0.82rem; padding: 6px 10px; width: auto;">
+            {% for pp in [10, 25, 50, 100] %}
+            <option value="{{ pp }}" {% if filters.per_page == pp %}selected{% endif %}>{{ pp }} / page</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" class="btn btn-primary" style="padding: 7px 16px;">Apply Filters</button>
+          <a href="{{ url_for('analytics.delivery_monitor') }}" class="btn btn-secondary" style="padding: 7px 14px;">Reset</a>
+        </div>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Monitored Deliveries Table -->
+<!-- Bulk Selection Toolbar (Dynamic) -->
+<div id="dm-bulk-toolbar" class="dm-bulk-toolbar" role="region" aria-label="Bulk actions">
+  <strong id="dm-bulk-selected-count" style="font-size: 0.86rem;">0 selected</strong>
+  <div class="dm-bulk-actions">
+    {% if can_bulk_manage %}
+    <button type="button" id="dm-bulk-process" class="dm-bulk-btn">⚡ Process Selected</button>
+    <button type="button" id="dm-bulk-assign" class="dm-bulk-btn">🚁 Assign Drone</button>
+    <button type="button" id="dm-bulk-routes" class="dm-bulk-btn">🧭 Generate Routes</button>
+    <button type="button" id="dm-bulk-refresh" class="dm-bulk-btn">↻ Refresh Status</button>
+    {% endif %}
+    <button type="button" id="dm-bulk-export" class="dm-bulk-btn">📥 Export Selected CSV</button>
+    <button type="button" id="dm-bulk-clear" class="dm-bulk-btn">Clear</button>
+  </div>
+</div>
+
+<!-- Operational Deliveries Table -->
 <div class="dashboard-card">
-  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-    <h2 class="card-title">Monitored Deliveries ({{ deliveries|length }} records)</h2>
-    <span style="font-size: 0.8rem; color: var(--color-text-secondary);">Click <strong>Track Live</strong> on any row to load its drone and saved route</span>
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+    <h2 class="card-title">Delivery Operations Queue ({{ pagination.total_items }} matching)</h2>
+    <span style="font-size: 0.78rem; color: var(--color-text-secondary);">Showing {{ pagination.start_item }}–{{ pagination.end_item }} of {{ pagination.total_items }} • Simulated arrival never changes real status</span>
   </div>
   <div class="card-body" style="padding: 0;">
     <div class="table-responsive">
-      <table class="data-table">
+      <table class="data-table dm-queue-table">
         <thead>
           <tr>
+            <th style="width: 34px;"><input type="checkbox" id="dm-select-all" aria-label="Select all visible deliveries"></th>
             <th>ID</th>
-            <th>Cargo Manifest</th>
-            <th>Requester</th>
-            <th>Dispatched Drone</th>
-            <th>Route Metrics</th>
-            <th>Saved Sim Progress</th>
-            <th>Status</th>
-            <th>Action</th>
+            <th>Reference</th>
+            <th>Pickup</th>
+            <th>Destination</th>
+            <th>Category</th>
+            <th>Priority</th>
+            <th>Drone ID</th>
+            <th>Operator</th>
+            <th>Distance</th>
+            <th>Delivery Status</th>
+            <th>Created Date</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
           {% for d in deliveries %}
           <tr data-delivery-row-id="{{ d.id }}" {% if initial_delivery_id == d.id %}class="lt-row-selected"{% endif %}>
+            <td>
+              <input type="checkbox" class="dm-row-checkbox" value="{{ d.id }}"
+                     data-op-status="{{ d.operational_status }}"
+                     data-has-assignment="{{ '1' if d.assignment_status == 'ACTIVE' else '0' }}"
+                     data-has-route="{{ '1' if d.has_valid_route else '0' }}"
+                     aria-label="Select delivery #{{ d.id }}">
+            </td>
             <td><a href="{{ url_for('delivery.view_detail', request_id=d.id) }}" style="font-weight: 800; color: var(--color-primary);">#{{ d.id }}</a></td>
-            <td>
-              <div style="font-weight: 700; color: var(--color-text-main);">{{ d.emergency_type }}</div>
-              <div style="display: flex; gap: 6px; align-items: center; margin-top: 2px;">
-                <span class="badge badge-{{ d.priority.lower() }}" style="font-size: 0.68rem;">{{ d.priority }}</span>
-                <span style="font-size: 0.72rem; color: var(--color-text-secondary);">{{ d.payload_weight_kg }} kg</span>
-              </div>
-            </td>
-            <td>
-              <div style="font-weight: 600; color: var(--color-text-main);">{{ d.requester_name }}</div>
-              <div style="font-size: 0.72rem; color: var(--color-text-secondary);">{{ d.created_at }}</div>
-            </td>
+            <td class="lt-mono" style="font-size: 0.74rem;">{{ d.request_reference }}</td>
+            <td style="font-size: 0.78rem; max-width: 140px;">{{ d.pickup_label }}</td>
+            <td style="font-size: 0.78rem; max-width: 140px;">{{ d.destination_label }}</td>
+            <td style="font-size: 0.78rem;">{{ d.emergency_type }}</td>
+            <td><span class="badge badge-{{ d.priority.lower() }}" style="font-size: 0.68rem;">{{ d.priority }}</span></td>
             <td>
               {% if d.drone_code %}
-                <span style="font-family: monospace; font-weight: 700; color: var(--color-deep-wine);">🚁 {{ d.drone_code }}</span>
-                <div style="font-size: 0.72rem; color: var(--color-text-secondary);">{{ d.drone_model or '' }}</div>
+                <span style="font-family: monospace; font-weight: 700; font-size: 0.76rem; color: var(--color-deep-wine);">{{ d.drone_code }}</span>
               {% else %}
-                <span style="font-size: 0.78rem; color: var(--color-text-secondary); font-style: italic;">Unassigned</span>
+                <span style="font-size: 0.75rem; color: var(--color-text-secondary); font-style: italic;">Unassigned</span>
               {% endif %}
+            </td>
+            <td style="font-size: 0.76rem; color: var(--color-text-secondary);">{{ d.assigned_operator }}</td>
+            <td class="lt-mono" style="font-size: 0.76rem;">
+              {% if d.estimated_distance_km is not none %}{{ "%.2f"|format(d.estimated_distance_km) }} km{% else %}-{% endif %}
             </td>
             <td>
-              {% if d.estimated_distance_km is not none %}
-                <div style="font-size: 0.82rem; font-weight: 600; color: var(--color-text-main);">{{ "%.2f"|format(d.estimated_distance_km) }} km | {{ d.waypoint_count }} wps</div>
-                <div style="font-size: 0.72rem; color: var(--color-text-secondary);">Est. {{ d.estimated_duration_min }} min • {{ d.estimated_energy_wh }} Wh</div>
-              {% else %}
-                <span style="font-size: 0.78rem; color: var(--color-text-secondary);">Pending Route</span>
-              {% endif %}
+              <span class="dm-op-badge dm-op-{{ d.operational_status.lower() }}" title="DB status: {{ d.status }}">
+                {{ d.operational_label }}
+              </span>
             </td>
-            <td style="min-width: 140px;">
-              {% if d.simulation_id %}
-                <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 2px;">
-                  <span style="font-weight: 600; color: var(--color-text-secondary);">{{ d.simulation_status }}</span>
-                  <span style="font-weight: 700; color: var(--color-primary);">{{ "%.0f"|format(d.progress_percent) }}%</span>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: var(--color-blush); border-radius: 9999px; overflow: hidden;">
-                  <div style="height: 100%; width: {{ d.progress_percent }}%; background: linear-gradient(90deg, #590D2B, #A52255); border-radius: 9999px;"></div>
-                </div>
-              {% else %}
-                <span style="font-size: 0.75rem; color: var(--color-text-secondary);">No Active Simulation</span>
-              {% endif %}
-            </td>
-            <td><span class="badge badge-{{ d.status.lower() }}">{{ d.status }}</span></td>
+            <td style="font-size: 0.74rem; color: var(--color-text-secondary); white-space: nowrap;">{{ d.created_date_iso }}</td>
             <td>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-sm btn-primary lt-track-row-btn" data-delivery-id="{{ d.id }}">🛰 Track Live</button>
+              <div style="display: flex; gap: 5px; flex-wrap: nowrap;">
+                <button type="button" class="btn btn-sm btn-primary lt-track-row-btn" data-delivery-id="{{ d.id }}" title="Simulate live drone flight">🛰 Track</button>
                 <a href="{{ url_for('delivery.view_detail', request_id=d.id) }}" class="btn btn-sm btn-secondary">Details</a>
                 {% if d.assignment_id %}
-                <a href="{{ url_for('simulation.view_by_assignment', assignment_id=d.assignment_id) }}" class="btn btn-sm btn-secondary">Cockpit</a>
+                <a href="{{ url_for('simulation.view_by_assignment', assignment_id=d.assignment_id) }}" class="btn btn-sm btn-secondary" title="Open Simulation Cockpit">Cockpit</a>
                 {% endif %}
               </div>
             </td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="8">
+            <td colspan="13">
               <div class="empty-state">
                 <div class="empty-state-title">No Delivery Requests Match Current Filters</div>
-                <div class="empty-state-desc">Try resetting filter options or adjust search parameters to inspect delivery orders.</div>
+                <div class="empty-state-desc">Reset filters or adjust your search query to inspect deliveries.</div>
               </div>
             </td>
           </tr>
@@ -414,8 +491,188 @@
         </tbody>
       </table>
     </div>
+
+    {% if pagination.total_pages > 1 %}
+    <div class="dm-pagination">
+      <span>Page {{ pagination.page }} of {{ pagination.total_pages }} ({{ pagination.total_items }} deliveries)</span>
+      <div class="dm-page-links">
+        {% if pagination.page > 1 %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('analytics.delivery_monitor', page=pagination.page - 1, per_page=filters.per_page, op_status=filters.op_status, priority=filters.priority, drone=filters.drone, search=filters.search, date_from=filters.date_from, date_to=filters.date_to, sort_by=filters.sort_by) }}">← Prev</a>
+        {% endif %}
+        {% if pagination.page < pagination.total_pages %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('analytics.delivery_monitor', page=pagination.page + 1, per_page=filters.per_page, op_status=filters.op_status, priority=filters.priority, drone=filters.drone, search=filters.search, date_from=filters.date_from, date_to=filters.date_to, sort_by=filters.sort_by) }}">Next →</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
+
+{% if can_bulk_manage %}
+<!-- Safe Bulk Processing Confirmation & Report Modal -->
+<div id="dm-bulk-modal" class="dm-modal-overlay" aria-hidden="true" role="dialog" aria-labelledby="dm-modal-title">
+  <div class="dm-modal">
+    <div class="dm-modal-header">
+      <div>
+        <h3 id="dm-modal-title" style="margin: 0; font-size: 1.05rem;">⚡ Bulk Delivery Processing</h3>
+        <div style="font-size: 0.74rem; opacity: 0.88;">Safe, idempotent per-record execution • Never auto-marks deliveries as Delivered</div>
+      </div>
+      <button type="button" class="dm-modal-close lt-btn" style="padding: 4px 10px;" aria-label="Close modal">&times;</button>
+    </div>
+
+    <div class="dm-modal-body">
+      <div id="dm-modal-error" style="display: none; margin-bottom: 12px; padding: 9px 12px; border-radius: 9px; background: #FCEBF0; color: #710D37; border: 1px solid #C43E54; font-size: 0.8rem; font-weight: 700;"></div>
+
+      <!-- Step 1: Preview & Confirm -->
+      <div id="dm-step-preview">
+        <div id="dm-preview-stats" class="dm-preview-stats"></div>
+
+        <div class="dm-action-grid" role="radiogroup" aria-label="Bulk processing action">
+          <label class="dm-action-opt">
+            <input type="radio" name="dm-bulk-action" value="process_all" checked>
+            <div><strong>Process All Eligible Deliveries</strong><span>Validate, generate missing routes, check weather &amp; assign available drones (others move to Waiting for Drone).</span></div>
+          </label>
+          <label class="dm-action-opt">
+            <input type="radio" name="dm-bulk-action" value="assign_drones">
+            <div><strong>Assign Available Drones</strong><span>Match routed unassigned deliveries to free drones by capacity &amp; battery without double assignment.</span></div>
+          </label>
+          <label class="dm-action-opt">
+            <input type="radio" name="dm-bulk-action" value="generate_routes">
+            <div><strong>Generate Missing Routes</strong><span>Run route optimizer for deliveries missing valid saved routes. Existing valid routes preserved.</span></div>
+          </label>
+          <label class="dm-action-opt">
+            <input type="radio" name="dm-bulk-action" value="refresh_status">
+            <div><strong>Refresh Delivery Status</strong><span>Reconcile operational statuses from real assignments &amp; routes without marking simulated flights delivered.</span></div>
+          </label>
+        </div>
+
+        <div class="table-responsive" style="max-height: 250px; overflow-y: auto; border: 1px solid #EBCBD7; border-radius: 10px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 34px;"><input type="checkbox" id="dm-modal-select-all" aria-label="Select all eligible in preview"></th>
+                <th>Delivery</th>
+                <th>Priority</th>
+                <th>Current Status</th>
+                <th>Route</th>
+                <th>Action / Reason</th>
+              </tr>
+            </thead>
+            <tbody id="dm-preview-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Step 2: Running Progress -->
+      <div id="dm-step-running" style="display: none; text-align: center; padding: 28px 16px;">
+        <div style="font-size: 1.05rem; font-weight: 800; color: #590D2B; margin-bottom: 10px;">Processing deliveries safely…</div>
+        <div class="lt-progress-track" style="max-width: 440px; margin: 0 auto 14px;">
+          <div class="lt-progress-fill" style="width: 100%; animation: pulseDot 1.2s infinite;"></div>
+        </div>
+        <div style="display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; font-size: 0.8rem; color: #806775;">
+          <span>Processed: <strong id="dm-prog-processed">0</strong></span>
+          <span>Successful: <strong id="dm-prog-success">0</strong></span>
+          <span>Waiting: <strong id="dm-prog-waiting">0</strong></span>
+          <span>Failed: <strong id="dm-prog-failed">0</strong></span>
+          <span>Skipped: <strong id="dm-prog-skipped">0</strong></span>
+        </div>
+      </div>
+
+      <!-- Step 3: Final Report -->
+      <div id="dm-step-report" style="display: none;">
+        <div id="dm-report-summary-text" style="padding: 10px 14px; border-radius: 10px; background: #E6F5EE; border: 1px solid #16845B; color: #0F5132; font-weight: 700; font-size: 0.85rem; margin-bottom: 12px;"></div>
+        <div class="table-responsive" style="max-height: 300px; overflow-y: auto; border: 1px solid #EBCBD7; border-radius: 10px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Reference</th>
+                <th>Outcome</th>
+                <th>Drone</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="dm-report-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="dm-modal-footer">
+      <button type="button" class="btn btn-secondary dm-modal-close">Close</button>
+      <button type="button" id="dm-btn-confirm-execute" class="btn btn-primary">Confirm &amp; Process</button>
+      <button type="button" id="dm-btn-reload-console" class="btn btn-primary" style="display: none;">↻ Refresh Console</button>
+    </div>
+  </div>
+</div>
+
+<!-- Failed Delivery Recovery Modal -->
+<div id="dr-recovery-modal" class="dm-modal-overlay" aria-hidden="true" role="dialog" aria-labelledby="dr-modal-title">
+  <div class="dm-modal" style="max-width: 1080px;">
+    <div class="dm-modal-header">
+      <div>
+        <h3 id="dr-modal-title" style="margin: 0; font-size: 1.05rem;">🛠 Failed Delivery Recovery &amp; Retry</h3>
+        <div style="font-size: 0.74rem; opacity: 0.88;">Diagnoses root causes, preserves original failures, enforces retry cap &amp; never marks Delivered automatically</div>
+      </div>
+      <button type="button" class="dr-modal-close lt-btn" style="padding: 4px 10px;" aria-label="Close recovery modal">&times;</button>
+    </div>
+
+    <div class="dm-modal-body">
+      <div id="dr-modal-error" style="display: none; margin-bottom: 12px; padding: 9px 12px; border-radius: 9px; background: #FCEBF0; color: #710D37; border: 1px solid #C43E54; font-size: 0.8rem; font-weight: 700;"></div>
+
+      <div id="dr-step-preview">
+        <div id="dr-preview-stats" class="dr-preview-stats-6"></div>
+        <div class="table-responsive" style="max-height: 310px; overflow-y: auto; border: 1px solid #EBCBD7; border-radius: 10px;">
+          <table class="data-table dm-queue-table">
+            <thead>
+              <tr>
+                <th style="width: 30px;"><input type="checkbox" id="dr-select-all" aria-label="Select all failed deliveries"></th>
+                <th>ID / Ref</th>
+                <th>Pickup → Dest</th>
+                <th>Priority</th>
+                <th>Drone / Dist</th>
+                <th>Failure Reason</th>
+                <th>Timestamp / Retry</th>
+                <th>Eligibility</th>
+                <th>Recommended Action</th>
+              </tr>
+            </thead>
+            <tbody id="dr-preview-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="dr-step-running" style="display: none; text-align: center; padding: 28px 16px;">
+        <div style="font-size: 1.05rem; font-weight: 800; color: #590D2B; margin-bottom: 10px;">Running failure diagnosis &amp; safe recovery…</div>
+        <div class="lt-progress-track" style="max-width: 440px; margin: 0 auto;">
+          <div class="lt-progress-fill" style="width: 100%; animation: pulseDot 1.2s infinite;"></div>
+        </div>
+      </div>
+
+      <div id="dr-step-report" style="display: none;">
+        <div id="dr-report-summary" style="padding: 10px 14px; border-radius: 10px; background: #E6F5EE; border: 1px solid #16845B; color: #0F5132; font-weight: 700; font-size: 0.82rem; margin-bottom: 12px;"></div>
+        <div class="table-responsive" style="max-height: 300px; overflow-y: auto; border: 1px solid #EBCBD7; border-radius: 10px;">
+          <table class="data-table dm-queue-table">
+            <thead><tr><th>ID</th><th>Reference</th><th>Outcome</th><th>Drone</th><th>Details</th></tr></thead>
+            <tbody id="dr-report-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="dm-modal-footer" style="flex-wrap: wrap;">
+      <button type="button" id="dr-btn-export-csv" class="btn btn-secondary">📥 Export Recovery CSV</button>
+      <button type="button" id="dr-btn-refresh-diag" class="btn btn-secondary">↻ Refresh Diagnosis</button>
+      <button type="button" id="dr-btn-retry-routes" class="btn btn-secondary">🧭 Retry Routes</button>
+      <button type="button" id="dr-btn-reassign-drones" class="btn btn-secondary">🚁 Reassign Drones</button>
+      <button type="button" id="dr-btn-recover-selected" class="btn btn-secondary">Recover Selected (0)</button>
+      <button type="button" id="dr-btn-recover-all" class="btn btn-primary">🛠 Recover All Eligible</button>
+      <button type="button" id="dr-btn-reload" class="btn btn-primary" style="display: none;">↻ Refresh Console</button>
+      <button type="button" class="btn btn-secondary dr-modal-close">Close</button>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <script id="lt-initial-payload" type="application/json">
   {{ initial_tracking | tojson }}
@@ -424,7 +681,9 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
-<script src="{{ url_for('static', filename='js/live_delivery_tracker.js') }}"></script>
+<script src="{{ url_for('static', filename='js/live_delivery_tracker.js', v='3d-drone-4') }}"></script>
+<script src="{{ url_for('static', filename='js/delivery_management.js') }}"></script>
+<script src="{{ url_for('static', filename='js/delivery_recovery.js') }}"></script>
 <script>
   document.addEventListener('DOMContentLoaded', function () {
     let initialPayload = null;
@@ -440,6 +699,18 @@
       apiTemplate: '{{ url_for("analytics.api_delivery_tracking", request_id=999999) }}'.replace('999999', '__ID__'),
       initialPayload: initialPayload,
       isDeveloper: {{ 'true' if is_developer else 'false' }}
+    });
+    window.deliveryManagementController = new window.DeliveryManagementController({
+      previewUrl: '{{ url_for("analytics.api_bulk_preview") }}',
+      executeUrl: '{{ url_for("analytics.api_bulk_execute") }}',
+      exportUrl: '{{ url_for("analytics.export_deliveries_csv") }}',
+      canBulkManage: {{ 'true' if can_bulk_manage else 'false' }}
+    });
+    window.deliveryRecoveryController = new window.DeliveryRecoveryController({
+      previewUrl: '{{ url_for("analytics.api_recovery_preview") }}',
+      executeUrl: '{{ url_for("analytics.api_recovery_execute") }}',
+      exportUrl: '{{ url_for("analytics.export_recovery_report_csv") }}',
+      canRecover: {{ 'true' if can_bulk_manage else 'false' }}
     });
   });
 </script>

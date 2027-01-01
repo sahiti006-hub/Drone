@@ -322,6 +322,43 @@
   </div>
 </div>
 
+<!-- Failed Delivery Recovery History Timeline -->
+<div class="dashboard-card" style="margin-bottom: 24px;">
+  <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+    <h2 class="card-title">🛠 Recovery &amp; Retry History</h2>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <span class="badge" style="background: #FCEBF0; color: #590D2B; border: 1px solid #EBCBD7;">
+        Recovery State: {{ recovery_info.recovery_status if recovery_info else 'NONE' }}
+      </span>
+      {% if recovery_info and recovery_info.retry_count > 0 %}
+      <span class="badge" style="background: #FEF5E7; color: #9A5F10; border: 1px solid #FDE68A;">
+        Retries: {{ recovery_info.retry_count }}/{{ recovery_info.max_retries }}
+      </span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card-body" style="padding: 14px 18px;">
+    {% if recovery_history %}
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      {% for ev in recovery_history %}
+      <div style="border-left: 3.5px solid {% if 'RECOVERED' in ev.action or ev.to_status == 'DELIVERED' %}#16845B{% elif 'FAILED' in ev.action or 'MANUAL' in ev.action %}#C43E54{% elif 'WAITING' in ev.action %}#D58A27{% else %}#861B49{% endif %}; background: #FFF5F7; border-radius: 8px; padding: 9px 12px;">
+        <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <strong style="font-size: 0.78rem; color: #590D2B;">{{ ev.action }}</strong>
+          <span style="font-size: 0.72rem; color: #806775; font-family: monospace;">{{ ev.created_at }}</span>
+        </div>
+        <div style="font-size: 0.8rem; color: #351523; margin-top: 2px;">{{ ev.reason }}</div>
+        <div style="font-size: 0.7rem; color: #806775; margin-top: 2px;">
+          Actor: {{ ev.actor_name }} ({{ ev.actor_role }}) &bull; Status: {{ ev.from_status or '-' }} → {{ ev.to_status }}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div style="font-size: 0.84rem; color: #806775;">No failure or recovery retry events recorded for this delivery.</div>
+    {% endif %}
+  </div>
+</div>
+
 <!-- Immutable Request Activity Audit Trail -->
 <div class="dashboard-card">
   <div class="card-header">
@@ -357,7 +394,7 @@
               {{ act.actor_role or (act.actor.role if act.actor else 'SYSTEM') }}
             </td>
             <td style="font-size: 0.82rem; color: #334155;">
-              {{ act.notes or '-' }}
+              {{ act.reason or '-' }}
             </td>
           </tr>
           {% else %}

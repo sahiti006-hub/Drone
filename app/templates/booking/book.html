@@ -652,6 +652,7 @@
   let map, pickupMarker, destMarker, corridorPolyline, diversionMarkers = [];
   let currentSearchResults = null;
   let selectedQuoteId = null;
+  let bookableQuoteIds = new Set();
   let quoteTimerInterval = null;
   let quoteExpirationTimestamp = null;
 
@@ -1009,6 +1010,8 @@
 
     const bookableCards = [...data.available_drones, ...data.limited_drones];
     const unavailableCards = [...data.unavailable_drones];
+    bookableQuoteIds = new Set(bookableCards.map(c => c.quote_id));
+    const confirmBtn = document.getElementById("btnConfirmReservation");
 
     let fastestCard = null, lowestPriceCard = null, highestCapCard = null;
 
@@ -1096,7 +1099,32 @@
     });
 
     if (bookableCards.length > 0) {
+      if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.innerHTML = "CONFIRM BOOKING &rarr;"; }
       selectDroneCard(bookableCards[0]);
+      const noDroneBanner = document.getElementById("noDroneAvailableBanner");
+      if (noDroneBanner) noDroneBanner.remove();
+    } else {
+      selectedQuoteId = null;
+      if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.innerText = "No Drones Available"; }
+      document.getElementById("bookingSummaryCard").style.display = "none";
+      const existing = document.getElementById("noDroneAvailableBanner");
+      if (existing) existing.remove();
+      const box = document.createElement("div");
+      box.id = "noDroneAvailableBanner";
+      box.style.cssText = "background:#FCEBF0;border:2px solid #C43E54;border-radius:14px;padding:18px 20px;margin-top:12px;color:#590D2B;";
+      box.innerHTML = `
+        <div style="font-weight:800;font-size:1.05rem;margin-bottom:6px;letter-spacing:0.02em;">⛔ NO DRONES AVAILABLE</div>
+        <p style="margin:0 0 12px;font-size:0.86rem;line-height:1.45;">
+          No suitable drone is currently available for this delivery. Your request has not been confirmed and no payment has been initiated.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="searchDrones()">↻ Check Availability Again</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="editBookingDetails()">✏️ Modify Weight / Priority / Route</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="alert('Please try again later once drones return or weather clears.'); editBookingDetails();">🕒 Try Another Time</button>
+          <a href="{{ url_for('booking.booking_history') }}" class="btn btn-outline btn-sm">📋 Return to My Bookings</a>
+        </div>
+      `;
+      container.parentNode.insertBefore(box, container);
     }
   }
 
@@ -1183,8 +1211,8 @@
   }
 
   function confirmSelectedBooking() {
-    if (!selectedQuoteId) {
-      alert("Please select a drone from the available fleet.");
+    if (!selectedQuoteId || !bookableQuoteIds.has(selectedQuoteId)) {
+      alert("No suitable drone is currently available for this delivery. Your request has not been confirmed and no payment has been initiated.");
       return;
     }
 
@@ -1228,12 +1256,13 @@
       btn.innerText = "CONFIRM BOOKING &rarr;";
 
       if (payload.status === "success") {
-        window.location.href = payload.redirect_url;
+        window.location.href = payload.payment_url || payload.redirect_url;
       } else if (payload.status === "conflict") {
-        alert("Concurrency lock: " + payload.message + ". Refreshing fleet...");
+        alert("Drone unavailable: " + payload.message);
         searchDrones();
       } else {
-        alert("Booking failed: " + payload.message);
+        alert(payload.message || "No suitable drone is currently available for this delivery. Your request has not been confirmed and no payment has been initiated.");
+        searchDrones();
       }
     })
     .catch(err => {

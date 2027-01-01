@@ -369,18 +369,24 @@ class DroneAvailabilityService:
             if quote.is_expired():
                 raise QuoteExpiredError(f"Quote #{quote.quote_reference} has expired. Please search again.")
 
-            # 2. Acquire Drone Lock and verify availability
+            # 2. Acquire Drone Lock and re-verify ALL authoritative availability rules
             drone = db.session.query(Drone).filter_by(id=quote.drone_id).with_for_update().first()
             if not drone:
                 drone = db.session.get(Drone, quote.drone_id)
 
+            no_drone_msg = (
+                "No suitable drone is currently available for this delivery. "
+                "Your request has not been confirmed and no payment has been initiated."
+            )
+
             if not drone or drone.is_decommissioned:
-                raise InfeasibleBookingError(f"Drone is decommissioned or unavailable.")
+                cls._notify_rejection(requester_id, no_drone_msg)
+                raise InfeasibleBookingError(no_drone_msg)
 
             if drone.status != DroneStatus.AVAILABLE.value:
                 raise ConcurrencyLockError(
                     f"Drone {drone.drone_code} was just claimed by another mission (current status: {drone.status}). "
-                    f"Please select another available drone."
+                    f"{no_drone_msg}"
                 )
 
             # Check for existing active assignment
@@ -389,24 +395,89 @@ class DroneAvailabilityService:
                 status=AssignmentStatus.ACTIVE.value,
             ).first()
             if active_assign:
-                raise ConcurrencyLockError(f"Drone {drone.drone_code} has an active flight assignment.")
+                raise ConcurrencyLockError(f"Drone {drone.drone_code} has an active flight assignment. {no_drone_msg}")
 
-            # 3. Weather check before booking confirmation
-            # Sample weather at pickup and destination
+            # 2b. Re-verify delivery category, payload capacity & route validity server-side
+            raw_cat = str(quote.cargo_category or "").strip()
+            if not raw_cat or len(raw_cat) > 80:
+                msg = f"{no_drone_msg} (Unsupported or invalid delivery category.)"
+                cls._notify_rejection(requester_id, msg)
+                raise InfeasibleBookingError(msg)
+
+            cargo_weight = float(quote.cargo_weight_kg)
+            max_payload = float(drone.maximum_payload_kg)
+            if cargo_weight <= 0 or cargo_weight > max_payload:
+                msg = (
+                    f"{no_drone_msg} (Cargo mass {cargo_weight:.2f} kg exceeds "
+                    f"{drone.drone_code} max payload {max_payload:.2f} kg.)"
+                )
+                cls._notify_rejection(requester_id, msg)
+                raise InfeasibleBookingError(msg)
+
+            route_dist_km = haversine_distance(
+                float(quote.pickup_latitude),
+                float(quote.pickup_longitude),
+                float(quote.destination_latitude),
+                float(quote.destination_longitude),
+            )
+            if route_dist_km < 0.05:
+                msg = f"{no_drone_msg} (Pickup and destination coordinates are too close to form a valid route.)"
+                cls._notify_rejection(requester_id, msg)
+                raise InfeasibleBookingError(msg)
+
+            # Check no conflicting booking already claims this quote
+            existing_bkg = DroneBooking.query.filter_by(quote_id=quote.id).first()
+            if existing_bkg:
+                raise ConcurrencyLockError("A booking already exists for this quote.")
+
+            # 2c. Re-verify battery sufficiency with mandatory 15% reserve server-side
             pickup_obs = WeatherIntelligenceService.sample_weather_at_coordinate(
                 float(quote.pickup_latitude), float(quote.pickup_longitude)
             )
             dest_obs = WeatherIntelligenceService.sample_weather_at_coordinate(
                 float(quote.destination_latitude), float(quote.destination_longitude)
             )
-
             p_class = WeatherClassification(pickup_obs.classification)
             d_class = WeatherClassification(dest_obs.classification)
-
-            if p_class == WeatherClassification.RED or d_class == WeatherClassification.RED:
-                raise InfeasibleBookingError(
-                    "Atmospheric conditions have deteriorated to RED. Mandatory safety policy blocks dispatch."
+            max_wind = max(float(getattr(pickup_obs, "wind_speed_mps", 0) or 0), float(getattr(dest_obs, "wind_speed_mps", 0) or 0))
+            cruise_speed = float(drone.cruise_speed_kmh)
+            ferry_dist_km = haversine_distance(
+                cls.DEFAULT_DEPOT_LAT, cls.DEFAULT_DEPOT_LNG,
+                float(quote.pickup_latitude), float(quote.pickup_longitude),
+            )
+            pickup_time_min = round((ferry_dist_km / cruise_speed) * 60.0 + 1.0, 1)
+            delivery_time_min = estimate_travel_time(
+                distance_km=float(quote.flight_distance_km or route_dist_km),
+                cruise_speed_kmh=cruise_speed,
+                wind_headwind_mps=max_wind,
+            )
+            ferry_energy = estimate_energy_consumption(ferry_dist_km, pickup_time_min, 0.0, cruise_speed)
+            delivery_energy = estimate_energy_consumption(
+                float(quote.flight_distance_km or route_dist_km),
+                delivery_time_min,
+                cargo_weight,
+                cruise_speed,
+                include_return_trip=True,
+            )
+            required_energy_wh = ferry_energy + delivery_energy
+            current_battery = float(drone.current_battery_wh)
+            usable_battery_wh = current_battery * 0.85
+            if required_energy_wh > usable_battery_wh:
+                msg = (
+                    f"{no_drone_msg} (Insufficient battery on {drone.drone_code}: "
+                    f"requires {required_energy_wh:.1f} Wh, usable {usable_battery_wh:.1f} Wh.)"
                 )
+                cls._notify_rejection(requester_id, msg)
+                raise InfeasibleBookingError(msg)
+
+            # 3. Weather check before booking confirmation
+            if p_class == WeatherClassification.RED or d_class == WeatherClassification.RED:
+                msg = (
+                    "Atmospheric conditions have deteriorated to RED. Mandatory safety policy blocks dispatch. "
+                    "Your request has not been confirmed and no payment has been initiated."
+                )
+                cls._notify_rejection(requester_id, msg)
+                raise InfeasibleBookingError(msg)
 
             is_caution = (p_class == WeatherClassification.YELLOW or d_class == WeatherClassification.YELLOW)
             if is_caution and not weather_acknowledged:
@@ -465,7 +536,12 @@ class DroneAvailabilityService:
                 dest_lat=float(quote.destination_latitude),
                 dest_lng=float(quote.destination_longitude),
             )
-            for c in candidate_corridors:
+            if not candidate_corridors:
+                cls._notify_rejection(requester_id, no_drone_msg)
+                raise InfeasibleBookingError(f"{no_drone_msg} (No valid flight corridor available.)")
+
+            primary_route_entity = None
+            for c_idx, c in enumerate(candidate_corridors):
                 route_entity = Route(
                     delivery_request_id=delivery_req.id,
                     algorithm_name=f"OPTIMIZED_{c.corridor_name}",
@@ -477,6 +553,8 @@ class DroneAvailabilityService:
                 )
                 db.session.add(route_entity)
                 db.session.flush()
+                if c_idx == 0:
+                    primary_route_entity = route_entity
 
                 for idx, wp in enumerate(c.waypoints):
                     db.session.add(RouteWaypoint(
@@ -487,13 +565,30 @@ class DroneAvailabilityService:
                         altitude_m=wp.altitude_m,
                     ))
 
-            # 5. Lock Drone into RESERVED status
-            drone.status = DroneStatus.RESERVED.value
+            # 5. Atomic conditional reservation update (prevents concurrent double-booking even on SQLite!)
+            from sqlalchemy import update as sa_update
+            claim_res = db.session.execute(
+                sa_update(Drone)
+                .where(
+                    Drone.id == drone.id,
+                    Drone.status == DroneStatus.AVAILABLE.value,
+                    Drone.is_decommissioned.is_(False),
+                )
+                .values(status=DroneStatus.RESERVED.value)
+            )
+            if claim_res.rowcount != 1:
+                raise ConcurrencyLockError(
+                    f"Drone {drone.drone_code} was just claimed by another mission. "
+                    f"Your request has not been confirmed and no payment has been initiated."
+                )
+            # Explicitly notify CSV sync bridge (core UPDATE bypasses ORM after_flush dirty tracking)
+            db.session.info.setdefault("_csv_dirty_tables", set()).add("drones")
+            db.session.refresh(drone)
 
             # 6. Mark Quote accepted
             quote.is_accepted = True
 
-            # 7. Create DroneBooking record
+            # 7. Create DroneBooking record (CONFIRMED = reserved, awaiting payment completion)
             booking = DroneBooking(
                 requester_id=requester_id,
                 drone_id=drone.id,
@@ -515,18 +610,52 @@ class DroneAvailabilityService:
                 notes=notes,
             )
             db.session.add(booking)
+            db.session.flush()
+
+            # 7b. Create initial PENDING PaymentTransaction record atomically
+            from app.models.payment_transaction import PaymentTransaction, PaymentStatus, PaymentMethod
+            pending_txn = PaymentTransaction(
+                idempotency_key=f"INIT-BKG-{booking.id}",
+                booking_id=booking.id,
+                delivery_request_id=delivery_req.id,
+                requester_id=requester_id,
+                quoted_amount=Decimal(str(booking.accepted_price)),
+                final_amount=Decimal(str(booking.final_price)),
+                refund_amount=Decimal("0.00"),
+                payment_method=PaymentMethod.SIMULATED_UPI.value,
+                payment_status=PaymentStatus.PENDING.value,
+            )
+            db.session.add(pending_txn)
             db.session.commit()
 
-            # Create Notification
+            # Create deduplicated Notifications for Booking, Drone Reservation, and Payment Initiation
             from app.services.notification_service import NotificationService
             NotificationService.create_notification(
                 user_id=requester_id,
                 booking_id=booking.id,
                 delivery_request_id=delivery_req.id,
                 notification_type="BOOKING_CONFIRMED",
-                title=f"Booking Confirmed [{booking.booking_reference}]",
-                message=f"Drone {drone.drone_code} reserved for {quote.cargo_category} delivery. Total: ₹{float(booking.accepted_price):.2f}.",
-                severity="SUCCESS",
+                title=f"Booking Created [{booking.booking_reference}]",
+                message=f"Drone {drone.drone_code} reserved for {quote.cargo_category} delivery. Please complete payment of ₹{float(booking.accepted_price):.2f}.",
+                severity="INFO",
+            )
+            NotificationService.create_notification(
+                user_id=requester_id,
+                booking_id=booking.id,
+                delivery_request_id=delivery_req.id,
+                notification_type="DRONE_ASSIGNED",
+                title=f"Drone {drone.drone_code} Reserved",
+                message=f"{drone.model_name} (#{drone.drone_code}) is reserved for booking {booking.booking_reference}.",
+                severity="INFO",
+            )
+            NotificationService.create_notification(
+                user_id=requester_id,
+                booking_id=booking.id,
+                delivery_request_id=delivery_req.id,
+                notification_type="PAYMENT_INITIATED",
+                title=f"Payment Pending [{booking.booking_reference}]",
+                message=f"Awaiting payment of ₹{float(booking.final_price):.2f} to finalize your drone delivery.",
+                severity="WARNING",
             )
 
             return booking
@@ -534,3 +663,19 @@ class DroneAvailabilityService:
         except Exception:
             db.session.rollback()
             raise
+
+    @classmethod
+    def _notify_rejection(cls, requester_id: int, message: str) -> None:
+        """Persist a safe BOOKING_REJECTED notification after rolling back any failed booking attempt."""
+        try:
+            db.session.rollback()
+            from app.services.notification_service import NotificationService
+            NotificationService.create_notification(
+                user_id=requester_id,
+                notification_type="BOOKING_REJECTED",
+                title="Booking Not Confirmed — No Drone Available",
+                message=message,
+                severity="WARNING",
+            )
+        except Exception:
+            db.session.rollback()
